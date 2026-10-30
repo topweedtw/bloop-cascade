@@ -14,5 +14,9 @@
     "vite": "^6.0.0",
     "vite-plugin-singlefile": "^2.1.0",
     "vitest": "^2.1.5"
+  },
+  "dependencies": {
+    "@types/three": "^0.170.0",
+    "three": "^0.170.0"
   }
 }
