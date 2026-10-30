@@ -48,6 +48,7 @@ let lastFrame = performance.now();
 let fallElapsed = 0;
 let playMs = 0;
 let hudKey = '';
+let previewKey = '';
 
 function requireElement<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -77,8 +78,12 @@ function updateHud(force = false): void {
   score.textContent = String(state.score);
   highScore.textContent = String(high);
   chain.textContent = `${state.chain} / ${state.maxChain}`;
-  renderer.drawPreview(next, state.nextQueue[0]);
-  renderer.drawPreview(nextNext, state.nextQueue[1]);
+  const queueKey = JSON.stringify(state.nextQueue);
+  if (force || queueKey !== previewKey) {
+    previewKey = queueKey;
+    renderer.drawPreview(next, state.nextQueue[0]);
+    renderer.drawPreview(nextNext, state.nextQueue[1]);
+  }
   if (state.phase === 'gameover') {
     finalScore.textContent = `本次分數：${state.score}`;
     gameOverOverlay.hidden = false;
