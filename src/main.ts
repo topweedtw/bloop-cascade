@@ -12,23 +12,24 @@ app.innerHTML = `
   <section class="game">
     <div class="game-shell">
       <header class="topbar"><h1>Bloop Cascade <span lang="zh-Hant">啵啵連鎖</span></h1><div class="actions"><button id="pause" type="button">暫停</button><button id="restart" type="button">重新開始</button></div></header>
+      <div class="board-row">
       <div class="play-area">
         <canvas id="board" aria-label="遊戲棋盤"></canvas>
         <div class="overlay" id="start-overlay"><div><h2>準備好了嗎？</h2><p>點一下開始</p><button type="button">開始</button></div></div>
         <div class="overlay" id="pause-overlay" hidden><div><h2>暫停中</h2><button type="button">繼續</button></div></div>
         <div class="overlay" id="gameover-overlay" hidden><div><h2>遊戲結束</h2><p id="final-score"></p><button type="button">再玩一次</button></div></div>
       </div>
+      <aside class="next-col" aria-label="下一組與下下組"><span class="next-label">NEXT</span><canvas id="next-panel" aria-label="下一組（大）與下下組（小）預覽"></canvas></aside>
+      </div>
       <section class="hud" aria-label="分數資訊">
         <div>分數<strong id="score">0</strong></div><div>最高分<strong id="high-score">0</strong></div><div>連鎖<strong id="chain">0 / 0</strong></div>
-        <div class="previews"><div class="preview"><small>下一組</small><canvas id="next"></canvas></div><div class="preview"><small>下下組</small><canvas id="next-next"></canvas></div></div>
       </section>
       <nav class="controls" aria-label="遊戲操作"><button type="button" data-action="left" aria-label="向左">←</button><button type="button" data-action="ccw" aria-label="逆時針旋轉">↺</button><button type="button" data-action="cw" aria-label="順時針旋轉">↻</button><button type="button" data-action="right" aria-label="向右">→</button><button type="button" data-action="soft" aria-label="加速落下">↓</button><button type="button" data-action="drop" aria-label="直接落下">⤓</button></nav>
     </div>
   </section>`;
 
 const board = requireElement<HTMLCanvasElement>('#board');
-const next = requireElement<HTMLCanvasElement>('#next');
-const nextNext = requireElement<HTMLCanvasElement>('#next-next');
+const nextPanel = requireElement<HTMLCanvasElement>('#next-panel');
 const score = requireElement<HTMLElement>('#score');
 const highScore = requireElement<HTMLElement>('#high-score');
 const chain = requireElement<HTMLElement>('#chain');
@@ -81,8 +82,7 @@ function updateHud(force = false): void {
   const queueKey = JSON.stringify(state.nextQueue);
   if (force || queueKey !== previewKey) {
     previewKey = queueKey;
-    renderer.drawPreview(next, state.nextQueue[0]);
-    renderer.drawPreview(nextNext, state.nextQueue[1]);
+    renderer.drawNextPanel(nextPanel, state.nextQueue[0], state.nextQueue[1]);
   }
   if (state.phase === 'gameover') {
     finalScore.textContent = `本次分數：${state.score}`;

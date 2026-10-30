@@ -66,19 +66,39 @@ export class CanvasRenderer {
     if (animation) this.drawPopAnimation(animation, now);
   }
 
-  drawPreview(canvas: HTMLCanvasElement, pair: PairColors | undefined): void {
+  /**
+   * Classic NEXT column: the next pair large (~0.95x board cell), the next-next pair
+   * smaller (~0.7x) and offset diagonally down/right. Panel unit u ≈ one board cell
+   * (canvas is 1.75u wide x 2.5u tall, sized by CSS from the board width).
+   */
+  drawNextPanel(canvas: HTMLCanvasElement, nextPair: PairColors | undefined, nextNextPair: PairColors | undefined): void {
     const ctx = canvas.getContext('2d');
-    if (!ctx || !pair) return;
+    if (!ctx) return;
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
     canvas.width = Math.max(1, Math.round(rect.width * dpr));
     canvas.height = Math.max(1, Math.round(rect.height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
-    const cell = Math.min(rect.width / 2.4, rect.height / 3.2);
-    const x = rect.width / 2;
-    this.drawBlob(ctx, x, rect.height / 2 - cell * 0.48, cell * 0.42, pair.child);
-    this.drawBlob(ctx, x, rect.height / 2 + cell * 0.48, cell * 0.42, pair.pivot);
+    const u = Math.min(rect.width / 1.75, rect.height / 2.5);
+    if (nextPair) this.drawPreviewPair(ctx, 0.555 * u, 0.55 * u, 0.95 * u, nextPair);
+    if (nextNextPair) this.drawPreviewPair(ctx, 1.33 * u, 1.4 * u, 0.7 * u, nextNextPair);
+  }
+
+  /** Vertical pair as it spawns: child on top, pivot below; `size` is the cell pitch. */
+  private drawPreviewPair(ctx: CanvasRenderingContext2D, x: number, topY: number, size: number, pair: PairColors): void {
+    if (pair.child === pair.pivot) {
+      const palette = COLORS[pair.pivot % COLORS.length]!;
+      ctx.save();
+      ctx.strokeStyle = palette[1];
+      ctx.lineWidth = size * 0.55;
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.moveTo(x, topY); ctx.lineTo(x, topY + size); ctx.stroke();
+      ctx.restore();
+    }
+    this.drawBlob(ctx, x, topY, size * 0.43, pair.child);
+    this.drawBlob(ctx, x, topY + size, size * 0.43, pair.pivot);
   }
 
   private drawBoard(): void {
