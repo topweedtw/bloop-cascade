@@ -25,6 +25,8 @@ export class CanvasRenderer implements BoardRenderer {
     this.context = context;
   }
 
+  dispose(): void {}
+
   resize(): void {
     const rect = this.canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;

@@ -10,6 +10,7 @@ export interface PopAnimation {
 }
 
 export interface BoardRenderer {
+  dispose?(): void;
   resize(): void;
   draw(state: GameState, animation: PopAnimation | null, now: number): void;
   drawNextPanel(canvas: HTMLCanvasElement, nextPair: PairColors | undefined, nextNextPair: PairColors | undefined): void;
