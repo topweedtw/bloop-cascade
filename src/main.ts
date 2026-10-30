@@ -1,0 +1,157 @@
+import './style.css';
+import { createGame, hardDrop, moveLeft, moveRight, rotateCCW, rotateCW, softDrop, stepResolve, tick, type GameState } from './core';
+import { bindInput } from './ui/input';
+import { CanvasRenderer, type PopAnimation } from './ui/renderer';
+import { loadHighScore, saveHighScore } from './ui/storage';
+
+const app = document.querySelector<HTMLElement>('#app');
+if (!app) throw new Error('Application root is missing.');
+
+app.innerHTML = `
+  <section class="game">
+    <div class="game-shell">
+      <header class="topbar"><h1>Bloop Cascade <span lang="zh-Hant">啵啵連鎖</span></h1><div class="actions"><button id="pause" type="button">暫停</button><button id="restart" type="button">重新開始</button></div></header>
+      <div class="play-area">
+        <canvas id="board" aria-label="遊戲棋盤"></canvas>
+        <div class="overlay" id="start-overlay"><div><h2>準備好了嗎？</h2><p>點一下開始</p><button type="button">開始</button></div></div>
+        <div class="overlay" id="pause-overlay" hidden><div><h2>暫停中</h2><button type="button">繼續</button></div></div>
+        <div class="overlay" id="gameover-overlay" hidden><div><h2>遊戲結束</h2><p id="final-score"></p><button type="button">再玩一次</button></div></div>
+      </div>
+      <section class="hud" aria-label="分數資訊">
+        <div>分數<strong id="score">0</strong></div><div>最高分<strong id="high-score">0</strong></div><div>連鎖<strong id="chain">0 / 0</strong></div>
+        <div class="previews"><div class="preview"><small>下一組</small><canvas id="next"></canvas></div><div class="preview"><small>下下組</small><canvas id="next-next"></canvas></div></div>
+      </section>
+      <nav class="controls" aria-label="遊戲操作"><button type="button" data-action="left" aria-label="向左">←</button><button type="button" data-action="ccw" aria-label="逆時針旋轉">↺</button><button type="button" data-action="cw" aria-label="順時針旋轉">↻</button><button type="button" data-action="right" aria-label="向右">→</button><button type="button" data-action="drop" aria-label="快速落下">⤓</button></nav>
+    </div>
+  </section>`;
+
+const board = requireElement<HTMLCanvasElement>('#board');
+const next = requireElement<HTMLCanvasElement>('#next');
+const nextNext = requireElement<HTMLCanvasElement>('#next-next');
+const score = requireElement<HTMLElement>('#score');
+const highScore = requireElement<HTMLElement>('#high-score');
+const chain = requireElement<HTMLElement>('#chain');
+const startOverlay = requireElement<HTMLElement>('#start-overlay');
+const pauseOverlay = requireElement<HTMLElement>('#pause-overlay');
+const gameOverOverlay = requireElement<HTMLElement>('#gameover-overlay');
+const finalScore = requireElement<HTMLElement>('#final-score');
+const renderer = new CanvasRenderer(board);
+let state = createGame();
+let high = loadHighScore();
+let started = false;
+let paused = false;
+let animation: PopAnimation | null = null;
+let lastFrame = performance.now();
+let fallElapsed = 0;
+
+function requireElement<T extends HTMLElement>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`Missing element: ${selector}`);
+  return element;
+}
+
+function gravityInterval(): number {
+  return Math.max(130, 760 - Math.min(430, state.score * 0.45) - Math.min(170, performance.now() / 750));
+}
+
+function act(action: (game: GameState) => GameState): void {
+  if (!started || paused || animation || state.phase !== 'falling') return;
+  state = action(state);
+}
+
+function resolve(): void {
+  const result = stepResolve(state);
+  state = result.state;
+  const event = result.events[0];
+  if (event) animation = { cells: event.popped, startedAt: performance.now(), chain: event.chain, scoreGained: event.scoreGained };
+}
+
+function updateHud(): void {
+  high = saveHighScore(state.score);
+  score.textContent = String(state.score);
+  highScore.textContent = String(high);
+  chain.textContent = `${state.chain} / ${state.maxChain}`;
+  renderer.drawPreview(next, state.nextQueue[0]);
+  renderer.drawPreview(nextNext, state.nextQueue[1]);
+  if (state.phase === 'gameover') {
+    finalScore.textContent = `本次分數：${state.score}`;
+    gameOverOverlay.hidden = false;
+  }
+}
+
+function frame(now: number): void {
+  const elapsed = now - lastFrame;
+  lastFrame = now;
+  if (started && !paused) {
+    if (animation && now - animation.startedAt >= 300) {
+      animation = null;
+      resolve();
+    } else if (!animation && state.phase === 'resolving') {
+      resolve();
+    } else if (!animation && state.phase === 'falling') {
+      fallElapsed += elapsed;
+      if (fallElapsed >= gravityInterval()) {
+        fallElapsed = 0;
+        state = tick(state);
+      }
+    }
+  }
+  renderer.draw(state, animation, now);
+  updateHud();
+  requestAnimationFrame(frame);
+}
+
+function start(): void {
+  started = true;
+  paused = false;
+  startOverlay.hidden = true;
+  pauseOverlay.hidden = true;
+}
+
+function togglePause(): void {
+  if (!started || state.phase === 'gameover') return;
+  paused = !paused;
+  pauseOverlay.hidden = !paused;
+}
+
+function restart(): void {
+  state = createGame();
+  animation = null;
+  fallElapsed = 0;
+  gameOverOverlay.hidden = true;
+  start();
+}
+
+const actions = {
+  left: () => act(moveLeft),
+  right: () => act(moveRight),
+  softDrop: () => act(softDrop),
+  hardDrop: () => act(hardDrop),
+  rotateCW: () => act(rotateCW),
+  rotateCCW: () => act(rotateCCW),
+  pause: togglePause,
+  restart,
+  cellSize: () => board.getBoundingClientRect().width / 6,
+};
+bindInput(board, actions);
+
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
+  const action = button.dataset.action;
+  const handler = (): void => {
+    if (action === 'left') actions.left();
+    else if (action === 'right') actions.right();
+    else if (action === 'ccw') actions.rotateCCW();
+    else if (action === 'cw') actions.rotateCW();
+    else if (action === 'drop') actions.hardDrop();
+  };
+  button.addEventListener('pointerdown', event => { event.preventDefault(); handler(); });
+}
+requireElement<HTMLButtonElement>('#pause').addEventListener('click', togglePause);
+requireElement<HTMLButtonElement>('#restart').addEventListener('click', restart);
+startOverlay.addEventListener('click', start);
+pauseOverlay.addEventListener('click', togglePause);
+gameOverOverlay.addEventListener('click', restart);
+window.addEventListener('resize', () => renderer.resize());
+renderer.resize();
+updateHud();
+requestAnimationFrame(frame);
