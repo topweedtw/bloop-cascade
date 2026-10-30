@@ -25,3 +25,16 @@
 - **MEDIUM — `tests/core.engine.test.ts:2` and `tests/`**  
   **Problem:** All 137 passing tests cover core modules only. There are no tests for pop animation ordering, keyboard repeat behavior, pointer cancellation, on-screen controls, preview rendering, high-score storage, or mobile layout.  
   **Fix:** Add browser or jsdom tests for `bindInput`, main control dispatch, animation state transitions, storage update frequency, and responsive renderer sizing.
+
+---
+## Re-review (kiro-org gpt-5.6-luna) of fix commit d2fb611
+- **FIXED — HIGH, `src/main.ts:64-69`, `src/ui/renderer.ts:51-60`:** Pop animations now render a pre-resolution board snapshot, preventing post-gravity blobs from disappearing or overlapping.
+- **NOT FIXED — MEDIUM, `src/main.ts:72-81`, `src/ui/renderer.ts:69-78`:** HUD updates are cached, but preview canvases are still resized and redrawn whenever score, chain, or phase changes rather than only when queue, size, or DPR changes.
+- **FIXED — MEDIUM, `src/ui/input.ts:20-23`:** Repeated keydown events are ignored for hard drop, rotation, pause, and restart while arrow-key repeat remains enabled.
+- **FIXED — MEDIUM, `src/ui/input.ts:68-70`:** `pointercancel` no longer dispatches gesture actions and releases pointer capture.
+- **FIXED — MEDIUM, `src/main.ts:24`, `src/main.ts:150-158`:** Separate on-screen soft-drop and hard-drop controls are now available.
+- **FIXED — LOW, `src/style.css:12`, `src/style.css:27`:** The play area now uses a 1:2 aspect ratio matching the visible 6×12 board.
+- **NOT FIXED — MEDIUM, `tests/`:** No browser/UI tests were added for input repeat handling, pointer cancellation, controls, animation ordering, storage writes, preview rendering, or responsive sizing. Only pacing tests were added.
+- **Validation:** `npm test -- --run` passes all 141 tests, and `npm run build` succeeds.
+
+Follow-up: preview redraw fixed in 44a2766. UI/DOM tests deferred (known issue).
