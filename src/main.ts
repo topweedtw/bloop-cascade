@@ -159,7 +159,7 @@ const actions = {
   rotateCCW: () => act(rotateCCW),
   pause: togglePause,
   restart,
-  cellSize: () => board.getBoundingClientRect().width / 6,
+  cellSize: () => board.getBoundingClientRect().width / (document.documentElement.dataset.renderer === 'webgl' ? 6.84 : 6),
 };
 bindInput(board, actions);
 

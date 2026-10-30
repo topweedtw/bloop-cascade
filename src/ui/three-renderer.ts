@@ -12,7 +12,9 @@ import { cellIndex, cellToWorld, forEachBridge, type WorldPoint } from './three-
 const COLOR_HEX = [0xff2d55, 0x0a84ff, 0xffd60a, 0xbf5af2, 0x30d158] as const;
 const COLOR_GLOW = [0xff8aa3, 0x7cc0ff, 0xffe97a, 0xdba5f8, 0x8aeaa6] as const;
 const FOV = 22;
-const TILT = (5 * Math.PI) / 180;
+const TILT = (7 * Math.PI) / 180;
+/** World units of frame/wall kept visible around the 6x12 grid so the 3D well reads. */
+const FRAME_MARGIN = 0.42;
 const BOARD_DEPTH = 0.7;
 const FRAME_Z = 0.5;
 const NUM_COLORS = COLOR_HEX.length;
@@ -344,7 +346,7 @@ export class ThreeRenderer implements BoardRenderer {
     const height = Math.max(1, rect.height);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height, false);
-    this.cell = Math.min(width / WIDTH, height / VISIBLE_ROWS);
+    this.cell = Math.min(width / (WIDTH + FRAME_MARGIN * 2), height / (VISIBLE_ROWS + FRAME_MARGIN * 2));
     aimCamera(this.camera, 0, 0, height / this.cell, width / height);
     this.baseX = this.camera.position.x;
     this.baseY = this.camera.position.y;
