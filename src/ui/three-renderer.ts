@@ -1,15 +1,20 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DoubleSide,
-  HemisphereLight, InstancedMesh, LineBasicMaterial, LineSegments, Material, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
-  MeshStandardMaterial, Object3D, OrthographicCamera, PCFSoftShadowMap, PlaneGeometry, Points, PointsMaterial, Scene,
-  SphereGeometry, WebGLRenderer, DynamicDrawUsage, Group,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight,
+  ExtrudeGeometry, HemisphereLight, InstancedMesh, LineBasicMaterial, LineSegments, Material, Mesh, MeshBasicMaterial,
+  MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, Object3D, PCFSoftShadowMap, PerspectiveCamera,
+  PlaneGeometry, Points, PointsMaterial, Scene, Shape, SphereGeometry, SRGBColorSpace, WebGLRenderer, DynamicDrawUsage, Group,
 } from 'three';
 import { HEIGHT, VISIBLE_ROWS, WIDTH, movePair, pairCells, type GameState, type PairColors } from '../core';
 import type { BoardRenderer, PopAnimation } from './renderer-types';
 import { cellIndex, cellToWorld, forEachBridge, type WorldPoint } from './three-layout';
 
-const COLOR_HEX = [0xef375f, 0x277de6, 0xf29b2e, 0x7048dd, 0x1ba86a] as const;
-const COLOR_GLOW = [0xfb7192, 0x6fc9ff, 0xffd66c, 0xa78bfa, 0x58dfa1] as const;
+// red, blue, yellow, purple, green
+const COLOR_HEX = [0xff2d55, 0x0a84ff, 0xffd60a, 0xbf5af2, 0x30d158] as const;
+const COLOR_GLOW = [0xff8aa3, 0x7cc0ff, 0xffe97a, 0xdba5f8, 0x8aeaa6] as const;
+const FOV = 22;
+const TILT = (5 * Math.PI) / 180;
+const BOARD_DEPTH = 0.7;
+const FRAME_Z = 0.5;
 const NUM_COLORS = COLOR_HEX.length;
 const BLOB_R = 0.43;
 const BRIDGE_R = 0.275;
@@ -19,6 +24,8 @@ const MAX_BRIDGES = WIDTH * VISIBLE_ROWS * 2;
 const MAX_PARTICLES = 512;
 const PARTICLES_PER_CELL = 8;
 const PARTICLE_LIFE = 0.55;
+const NEXT_W = 1.75;
+const NEXT_H = 2.5;
 const HALF_PI = Math.PI / 2;
 
 // Scratch objects reused by every draw call.
@@ -33,13 +40,16 @@ let sharedGeometry: {
   sphere: SphereGeometry; cylinder: CylinderGeometry; plane: PlaneGeometry;
   bodyMaterials: MeshPhysicalMaterial[]; ghostMaterials: MeshPhysicalMaterial[]; popMaterials: MeshPhysicalMaterial[];
   garbageMaterial: MeshPhysicalMaterial; eyeMaterial: MeshStandardMaterial; shineMaterial: MeshBasicMaterial;
-  dotTexture: CanvasTexture;
+  dotTexture: CanvasTexture; aoTexture: CanvasTexture;
+  frameMaterial: MeshPhysicalMaterial; wallMaterial: MeshPhysicalMaterial; panelMaterial: MeshStandardMaterial;
+  boxGeometry: BoxGeometry;
 } | null = null;
 
 function physical(color: number, opacity = 1): MeshPhysicalMaterial {
   const material = new MeshPhysicalMaterial({
-    color, roughness: 0.22, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08,
-    sheen: 0.6, sheenColor: new Color(0xffffff), sheenRoughness: 0.5,
+    color, roughness: 0.25, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.1,
+    emissive: color, emissiveIntensity: 0.3,
+    sheen: 0.5, sheenColor: new Color(0xffffff), sheenRoughness: 0.5,
   });
   if (opacity < 1) { material.transparent = true; material.opacity = opacity; material.depthWrite = false; }
   return material;
@@ -58,8 +68,21 @@ function shared(): NonNullable<typeof sharedGeometry> {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 32, 32);
   }
-  const garbage = physical(0xaeb8d2, 0.7);
-  garbage.roughness = 0.1;
+  const ao = document.createElement('canvas');
+  ao.width = ao.height = 64;
+  const actx = ao.getContext('2d');
+  if (actx) {
+    const g = actx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(60,40,120,.55)');
+    g.addColorStop(0.5, 'rgba(60,40,120,.25)');
+    g.addColorStop(1, 'rgba(60,40,120,0)');
+    actx.fillStyle = g;
+    actx.fillRect(0, 0, 64, 64);
+  }
+  const aoTexture = new CanvasTexture(ao);
+  aoTexture.colorSpace = SRGBColorSpace;
+  const garbage = physical(0xc4cde6, 0.85);
+  garbage.emissiveIntensity = 0.15;
   garbage.sheenColor = new Color(0xe7edff);
   sharedGeometry = {
     sphere: new SphereGeometry(1, 28, 20),
@@ -70,6 +93,11 @@ function shared(): NonNullable<typeof sharedGeometry> {
     popMaterials: COLOR_HEX.map(c => physical(c, 1)),
     garbageMaterial: garbage,
     eyeMaterial: new MeshStandardMaterial({ color: 0x19214a, roughness: 0.3 }),
+    frameMaterial: new MeshPhysicalMaterial({ color: 0xff6fb5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1, emissive: 0xff6fb5, emissiveIntensity: 0.15 }),
+    wallMaterial: new MeshPhysicalMaterial({ color: 0xcdbfff, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.2 }),
+    panelMaterial: new MeshStandardMaterial({ color: 0xcddcff, roughness: 0.9 }),
+    boxGeometry: new BoxGeometry(1, 1, 1),
+    aoTexture,
     shineMaterial: new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }),
     dotTexture: new CanvasTexture(dot),
   };
@@ -81,12 +109,21 @@ function webglOptions(canvas: HTMLCanvasElement): WebGLRenderer {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMappingExposure = 1.15;
   return renderer;
 }
 
 function addLights(scene: Scene, shadows: boolean): DirectionalLight {
-  scene.add(new HemisphereLight(0xdfe8ff, 0x2a2f66, 1.25));
-  const sun = new DirectionalLight(0xffffff, 2.2);
+  scene.add(new HemisphereLight(0xf2f7ff, 0xffd2a8, 1.9));
+  const fill = new DirectionalLight(0xdbe7ff, 0.8);
+  fill.position.set(5, -2, 8);
+  scene.add(fill);
+  const rim = new DirectionalLight(0xffffff, 0.9);
+  rim.position.set(0, 4, -8);
+  scene.add(rim);
+  const sun = new DirectionalLight(0xfff4e6, 2.2);
   sun.position.set(-3, 6, 9);
   if (shadows) {
     sun.castShadow = true;
@@ -94,11 +131,76 @@ function addLights(scene: Scene, shadows: boolean): DirectionalLight {
     sun.shadow.camera.left = -5; sun.shadow.camera.right = 5;
     sun.shadow.camera.top = 8; sun.shadow.camera.bottom = -8;
     sun.shadow.camera.near = 1; sun.shadow.camera.far = 30;
-    sun.shadow.radius = 4;
-    sun.shadow.bias = -0.0005;
+    sun.shadow.radius = 5;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.02;
   }
   scene.add(sun);
   return sun;
+}
+
+function roundedRect(shape: Shape, w: number, h: number, r: number): Shape {
+  const x = -w / 2, y = -h / 2;
+  shape.moveTo(x + r, y);
+  shape.lineTo(x + w - r, y);
+  shape.quadraticCurveTo(x + w, y, x + w, y + r);
+  shape.lineTo(x + w, y + h - r);
+  shape.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  shape.lineTo(x + r, y + h);
+  shape.quadraticCurveTo(x, y + h, x, y + h - r);
+  shape.lineTo(x, y + r);
+  shape.quadraticCurveTo(x, y, x + r, y);
+  return shape;
+}
+
+/**
+ * Builds the static well (back panel, walls, floor, bevelled frame) centred at (cx, cy); the opening is w x h
+ * with its front plane at z = 0 and the back panel `depth` behind it. Built once per scene.
+ */
+function buildWell(scene: Scene, s: NonNullable<typeof sharedGeometry>, cx: number, cy: number, w: number, h: number, depth: number, closedTop: boolean): Mesh {
+  const panel = new Mesh(s.plane, s.panelMaterial);
+  panel.scale.set(w + 0.2, h + 0.2, 1);
+  panel.position.set(cx, cy, -depth);
+  panel.receiveShadow = true;
+  scene.add(panel);
+
+  const wallT = 0.5;
+  const wallD = depth + FRAME_Z;
+  const wallZ = (FRAME_Z - depth) / 2;
+  const walls: [number, number, number, number][] = [
+    [cx - w / 2 - wallT / 2, cy, wallT, h + wallT * 2],
+    [cx + w / 2 + wallT / 2, cy, wallT, h + wallT * 2],
+    [cx, cy - h / 2 - wallT / 2, w, wallT],
+  ];
+  if (closedTop) walls.push([cx, cy + h / 2 + wallT / 2, w, wallT]);
+  for (const [x, y, sw, sh] of walls) {
+    const wall = new Mesh(s.boxGeometry, s.wallMaterial);
+    wall.scale.set(sw, sh, wallD);
+    wall.position.set(x, y, wallZ);
+    wall.receiveShadow = true;
+    scene.add(wall);
+  }
+
+  const outer = roundedRect(new Shape(), w + 1.6, h + 1.6, 0.6);
+  outer.holes.push(roundedRect(new Shape(), w - 0.06, h - 0.06, 0.2));
+  const frame = new Mesh(new ExtrudeGeometry(outer, {
+    depth: 0.2, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.09, bevelSegments: 4, curveSegments: 10,
+  }), s.frameMaterial);
+  frame.position.set(cx, cy, FRAME_Z - 0.1);
+  scene.add(frame);
+  return panel;
+}
+
+/** Perspective camera slightly above the target, so the z = 0 plane fills `visibleHeight` world units. */
+function aimCamera(camera: PerspectiveCamera, cx: number, cy: number, visibleHeight: number, aspect: number): void {
+  camera.fov = FOV;
+  camera.aspect = aspect;
+  const d = visibleHeight / 2 / Math.tan((FOV * Math.PI) / 360);
+  camera.position.set(cx, cy + d * Math.sin(TILT), d * Math.cos(TILT));
+  camera.lookAt(cx, cy, 0);
+  camera.near = Math.max(0.1, d - 8);
+  camera.far = d + 12;
+  camera.updateProjectionMatrix();
 }
 
 /** Places a blob body (squashed sphere) into an InstancedMesh slot. */
@@ -152,7 +254,11 @@ function commit(mesh: InstancedMesh, count: number): void {
 export class ThreeRenderer implements BoardRenderer {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new OrthographicCamera(-WIDTH / 2, WIDTH / 2, VISIBLE_ROWS / 2, -VISIBLE_ROWS / 2, 0.1, 40);
+  private readonly camera = new PerspectiveCamera(FOV, WIDTH / VISIBLE_ROWS, 10, 60);
+  private readonly ao: InstancedMesh;
+  private baseX = 0;
+  private baseY = 0;
+  private baseZ = 0;
   private readonly bodies: InstancedMesh[];
   private readonly ghosts: InstancedMesh[];
   private readonly pops: InstancedMesh[];
@@ -170,6 +276,7 @@ export class ThreeRenderer implements BoardRenderer {
   private readonly velocities = new Float32Array(MAX_PARTICLES * 2);
   private readonly life = new Float32Array(MAX_PARTICLES);
   private readonly baseColors = new Float32Array(MAX_PARTICLES * 3);
+  private aoCount = 0;
   private particleCursor = 0;
   private activeParticles = 0;
   private lastParticleTime = 0;
@@ -183,11 +290,14 @@ export class ThreeRenderer implements BoardRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     const s = shared();
-    this.camera.position.set(0, 0, 14);
-    this.camera.lookAt(0, 0, 0);
     this.scene.add(this.camera);
     addLights(this.scene, true);
-    this.buildBackdrop(s.plane);
+    this.buildBackdrop(s);
+    this.ao = this.add(instanced(s.plane, new MeshBasicMaterial({
+      map: s.aoTexture, transparent: true, depthWrite: false, toneMapped: false,
+    }), MAX_CELLS, false));
+    this.ao.position.z = -BOARD_DEPTH + 0.02;
+    this.ao.renderOrder = -1;
 
     this.bodies = s.bodyMaterials.map(m => this.add(instanced(s.sphere, m, MAX_CELLS, true)));
     this.ghosts = s.ghostMaterials.map(m => this.add(instanced(s.sphere, m, 2, false)));
@@ -208,6 +318,7 @@ export class ThreeRenderer implements BoardRenderer {
     this.points.frustumCulled = false;
     this.points.position.z = 1;
     this.scene.add(this.points);
+    this.resize();
   }
 
   private add<T extends Object3D>(object: T): T {
@@ -215,25 +326,16 @@ export class ThreeRenderer implements BoardRenderer {
     return object;
   }
 
-  private buildBackdrop(plane: PlaneGeometry): void {
-    const panel = new Mesh(plane, new MeshStandardMaterial({ color: 0x171d4a, roughness: 0.9, side: DoubleSide }));
-    panel.scale.set(WIDTH + 0.2, VISIBLE_ROWS + 0.2, 1);
-    panel.position.z = -0.7;
-    panel.receiveShadow = true;
-    this.scene.add(panel);
+  private buildBackdrop(s: NonNullable<typeof sharedGeometry>): void {
+    buildWell(this.scene, s, 0, 0, WIDTH, VISIBLE_ROWS, BOARD_DEPTH, false);
 
+    const z = -BOARD_DEPTH + 0.01;
     const verts: number[] = [];
-    for (let x = 1; x < WIDTH; x++) verts.push(x - WIDTH / 2, -VISIBLE_ROWS / 2, -0.69, x - WIDTH / 2, VISIBLE_ROWS / 2, -0.69);
-    for (let y = 1; y < VISIBLE_ROWS; y++) verts.push(-WIDTH / 2, y - VISIBLE_ROWS / 2, -0.69, WIDTH / 2, y - VISIBLE_ROWS / 2, -0.69);
+    for (let x = 1; x < WIDTH; x++) verts.push(x - WIDTH / 2, -VISIBLE_ROWS / 2, z, x - WIDTH / 2, VISIBLE_ROWS / 2, z);
+    for (let y = 1; y < VISIBLE_ROWS; y++) verts.push(-WIDTH / 2, y - VISIBLE_ROWS / 2, z, WIDTH / 2, y - VISIBLE_ROWS / 2, z);
     const gridGeometry = new BufferGeometry();
     gridGeometry.setAttribute('position', new BufferAttribute(new Float32Array(verts), 3));
-    this.scene.add(new LineSegments(gridGeometry, new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.07 })));
-
-    const e = 0.04;
-    const l = -WIDTH / 2 + e, r = WIDTH / 2 - e, t = VISIBLE_ROWS / 2 - e, b = -VISIBLE_ROWS / 2 + e;
-    const frame = new BufferGeometry();
-    frame.setAttribute('position', new BufferAttribute(new Float32Array([l, t, -0.68, r, t, -0.68, r, t, -0.68, r, b, -0.68, r, b, -0.68, l, b, -0.68, l, b, -0.68, l, t, -0.68]), 3));
-    this.scene.add(new LineSegments(frame, new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2 })));
+    this.scene.add(new LineSegments(gridGeometry, new LineBasicMaterial({ color: 0x8f86d8, transparent: true, opacity: 0.22 })));
   }
 
   resize(): void {
@@ -243,11 +345,10 @@ export class ThreeRenderer implements BoardRenderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height, false);
     this.cell = Math.min(width / WIDTH, height / VISIBLE_ROWS);
-    this.camera.left = -width / (2 * this.cell);
-    this.camera.right = width / (2 * this.cell);
-    this.camera.top = height / (2 * this.cell);
-    this.camera.bottom = -height / (2 * this.cell);
-    this.camera.updateProjectionMatrix();
+    aimCamera(this.camera, 0, 0, height / this.cell, width / height);
+    this.baseX = this.camera.position.x;
+    this.baseY = this.camera.position.y;
+    this.baseZ = this.camera.position.z;
     (this.points.material as PointsMaterial).size = Math.max(3, this.cell * 0.16) * this.renderer.getPixelRatio();
   }
 
@@ -256,6 +357,7 @@ export class ThreeRenderer implements BoardRenderer {
     this.counts.fill(0); this.ghostCounts.fill(0); this.popCounts.fill(0); this.bridgeCounts.fill(0);
     let eyeCount = 0;
     let garbageCount = 0;
+    this.aoCount = 0;
     const progress = animation ? Math.min(1, Math.max(0, (now - animation.startedAt) / POP_MS)) : 0;
 
     if (animation && animation !== this.lastAnimation) this.startPop(animation, now);
@@ -278,6 +380,7 @@ export class ThreeRenderer implements BoardRenderer {
         cellToWorld(x, y, scratchPoint);
         if (value === 'garbage') {
           setBody(this.garbage, garbageCount++, scratchPoint.x, scratchPoint.y, 0.88, 0.88);
+          this.addAo(scratchPoint.x, scratchPoint.y);
           continue;
         }
         eyeCount = this.placeBlob(value, scratchPoint.x, scratchPoint.y, x, y, now, eyeCount);
@@ -326,6 +429,7 @@ export class ThreeRenderer implements BoardRenderer {
       commit(this.pops[i]!, this.popCounts[i]!);
       commit(this.bridges[i]!, this.bridgeCounts[i]!);
     }
+    commit(this.ao, this.aoCount);
     commit(this.garbage, garbageCount);
     commit(this.eyes, eyeCount * 2);
     commit(this.shine, eyeCount);
@@ -343,18 +447,25 @@ export class ThreeRenderer implements BoardRenderer {
     const sy = 0.94 - wobble;
     const by = y - (1 - sy) * BLOB_R * 0.5;
     setBody(this.bodies[i]!, this.counts[i]!++, x, by, sx, sy);
+    this.addAo(x, y);
     setEyes(this.eyes, this.shine, eyeIndex, x, by, sy);
     return eyeIndex + 1;
+  }
+
+  private addAo(x: number, y: number): void {
+    dummy.position.set(x + 0.12, y - 0.18, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1.7, 1.7, 1);
+    dummy.updateMatrix();
+    this.ao.setMatrixAt(this.aoCount++, dummy.matrix);
   }
 
   private applyShake(animation: PopAnimation | null, progress: number): void {
     if (animation && animation.chain >= 2 && progress < 1) {
       const amp = 0.07 * Math.min(3, animation.chain - 1) * (1 - progress) * (1 - progress);
-      this.camera.position.x = Math.sin(progress * 60) * amp;
-      this.camera.position.y = Math.cos(progress * 47) * amp;
+      this.camera.position.set(this.baseX + Math.sin(progress * 60) * amp, this.baseY + Math.cos(progress * 47) * amp, this.baseZ);
     } else {
-      this.camera.position.x = 0;
-      this.camera.position.y = 0;
+      this.camera.position.set(this.baseX, this.baseY, this.baseZ);
     }
   }
 
@@ -441,15 +552,15 @@ export class ThreeRenderer implements BoardRenderer {
 class NextPanelView {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new OrthographicCamera(0, 1.75, 0, -2.5, 0.1, 20);
+  private readonly camera = new PerspectiveCamera(FOV, 1.75 / 2.5, 10, 60);
   private readonly slots: PreviewSlot[] = [];
   private readonly bridges: Mesh[] = [];
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = webglOptions(canvas);
     const s = shared();
-    this.camera.position.set(0, 0, 10);
     addLights(this.scene, false);
+    buildWell(this.scene, s, NEXT_W / 2, -NEXT_H / 2, NEXT_W, NEXT_H, 0.45, true);
     for (let i = 0; i < 2; i++) {
       const bridge = new Mesh(s.cylinder, s.bodyMaterials[0]!);
       bridge.visible = false;
@@ -469,12 +580,10 @@ class NextPanelView {
     const height = Math.max(1, rect.height);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height, false);
-    const u = Math.min(width / 1.75, height / 2.5);
-    this.camera.right = width / u;
-    this.camera.bottom = -height / u;
-    this.camera.updateProjectionMatrix();
-    this.place(0, nextPair, 0.555, 0.55, 0.95);
-    this.place(1, nextNextPair, 1.33, 1.4, 0.7);
+    const u = Math.min(width / NEXT_W, height / NEXT_H);
+    aimCamera(this.camera, NEXT_W / 2, -NEXT_H / 2, height / u, width / height);
+    this.place(0, nextPair, 0.56, 0.55, 0.95);
+    this.place(1, nextNextPair, 1.27, 1.4, 0.7);
     this.renderer.render(this.scene, this.camera);
   }
 

@@ -2,11 +2,11 @@ import { HEIGHT, WIDTH, VISIBLE_ROWS, movePair, pairCells, type Board, type Game
 import type { BoardRenderer, PopAnimation } from './renderer-types';
 
 const COLORS = [
-  ['#fb7192', '#ef375f'],
-  ['#6fc9ff', '#277de6'],
-  ['#ffd66c', '#f29b2e'],
-  ['#a78bfa', '#7048dd'],
-  ['#58dfa1', '#1ba86a'],
+  ['#ff6b87', '#ff2d55'],
+  ['#5cb0ff', '#0a84ff'],
+  ['#ffe45c', '#e6b800'],
+  ['#d68bf7', '#bf5af2'],
+  ['#62e589', '#30d158'],
 ] as const;
 
 export type { PopAnimation };
