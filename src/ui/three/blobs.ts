@@ -50,6 +50,10 @@ export class BlobLayers {
     const mesh = color < 0 ? this.garbage : mode === 1 ? this.ghosts[color]! : mode === 2 ? this.pops[color]! : this.bodies[color]!;
     this.put(mesh, x, y, 0, size * (1 + wobble), size * (0.91 - wobble), size * 0.85);
     if (mode === 1) return;
+    if (color < 0) {
+      if (mode !== 2) this.put(this.ao, x, y - 0.035, -0.425, size * 1.1, size * 1.05, 1);
+      return;
+    }
     this.put(mode === 2 ? this.popEyes : this.eyes, x - size * 0.105, y - size * 0.025, size * 0.365, size * 0.09, size * 0.17, size * 0.055);
     this.put(mode === 2 ? this.popEyes : this.eyes, x + size * 0.105, y - size * 0.025, size * 0.365, size * 0.09, size * 0.17, size * 0.055);
     this.put(mode === 2 ? this.popHighlights : this.highlights, x - size * 0.15, y + size * 0.2, size * 0.31, size * 0.22, size * 0.12, size * 0.045, -0.4);

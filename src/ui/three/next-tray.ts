@@ -14,17 +14,20 @@ export class NextTray {
   private readonly camera = new T.PerspectiveCamera(22, 1, 0.1, 100);
   private readonly layers: BlobLayers;
   private readonly wellCache = new MaterialCache();
+  private next: PairColors | undefined;
+  private later: PairColors | undefined;
   private width = 0;
   private height = 0;
-  constructor(private readonly canvas: HTMLCanvasElement, cache: MaterialCache) {
+  constructor(private readonly canvas: HTMLCanvasElement, cache: MaterialCache, private readonly onLost: (next: PairColors | undefined, later: PairColors | undefined) => void) {
     try { this.renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true }); }
     catch (error) { this.wellCache.dispose(); throw error; }
     configureRenderer(this.renderer);
     this.scene.add(buildWell(this.wellCache, 1.75, 2.5, 0.055)); lightScene(this.scene, false); this.layers = new BlobLayers(this.scene, cache);
     canvas.addEventListener('webglcontextlost', this.lost);
   }
-  private readonly lost = (event: Event): void => { event.preventDefault(); };
+  private readonly lost = (event: Event): void => { event.preventDefault(); this.onLost(this.next, this.later); };
   draw(next: PairColors | undefined, later: PairColors | undefined): void {
+    this.next = next; this.later = later;
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width !== this.width || rect.height !== this.height) {
       this.width = rect.width; this.height = rect.height;

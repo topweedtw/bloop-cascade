@@ -30,7 +30,7 @@ app.innerHTML = `
     </div>
   </section>`;
 
-const board = requireElement<HTMLCanvasElement>('#board');
+let board = requireElement<HTMLCanvasElement>('#board');
 const nextPanel = requireElement<HTMLCanvasElement>('#next-panel');
 const score = requireElement<HTMLElement>('#score');
 const highScore = requireElement<HTMLElement>('#high-score');
@@ -47,6 +47,9 @@ function createRenderer(): BoardRenderer {
       return webgl;
     } catch (error) {
       console.warn('WebGL renderer unavailable, using 2D canvas.', error);
+      const replacement = board.cloneNode(false) as HTMLCanvasElement;
+      board.replaceWith(replacement);
+      board = replacement;
     }
   }
   document.documentElement.dataset.renderer = 'canvas2d';
@@ -63,8 +66,11 @@ let animation: PopAnimation | null = null;
 let lastFrame = performance.now();
 let fallElapsed = 0;
 let playMs = 0;
-let hudKey = '';
-let previewKey = '';
+let animationClock = 0;
+let hudScore = -1, hudChain = -1, hudMaxChain = -1;
+let hudPhase: GameState['phase'] | undefined;
+let previewColors: number[] = [];
+const playArea = requireElement<HTMLElement>('.play-area');
 
 function requireElement<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -83,20 +89,20 @@ function resolve(): void {
   const result = stepResolve(state);
   state = result.state;
   const event = result.events[0];
-  if (event) animation = { cells: event.popped, board: before, startedAt: performance.now(), chain: event.chain, scoreGained: event.scoreGained };
+  if (event) animation = { cells: event.popped, board: before, startedAt: animationClock, chain: event.chain, scoreGained: event.scoreGained };
 }
 
 function updateHud(force = false): void {
-  const key = `${state.score}|${state.chain}|${state.maxChain}|${state.phase}|${JSON.stringify(state.nextQueue)}`;
-  if (!force && key === hudKey) return;
-  hudKey = key;
+  const queueChanged = state.nextQueue.length * 2 !== previewColors.length || state.nextQueue.some(
+    (pair, i) => pair.pivot !== previewColors[i * 2] || pair.child !== previewColors[i * 2 + 1]);
+  if (!force && state.score === hudScore && state.chain === hudChain && state.maxChain === hudMaxChain && state.phase === hudPhase && !queueChanged) return;
+  hudScore = state.score; hudChain = state.chain; hudMaxChain = state.maxChain; hudPhase = state.phase;
   if (state.score > high) high = saveHighScore(state.score);
   score.textContent = String(state.score);
   highScore.textContent = String(high);
   chain.textContent = `${state.chain} / ${state.maxChain}`;
-  const queueKey = JSON.stringify(state.nextQueue);
-  if (force || queueKey !== previewKey) {
-    previewKey = queueKey;
+  if (force || queueChanged) {
+    previewColors = state.nextQueue.flatMap(pair => [pair.pivot, pair.child]);
     renderer.drawNextPanel(nextPanel, state.nextQueue[0], state.nextQueue[1]);
   }
   if (state.phase === 'gameover') {
@@ -108,8 +114,9 @@ function updateHud(force = false): void {
 function frame(now: number): void {
   const elapsed = Math.min(100, Math.max(0, now - lastFrame));
   lastFrame = now;
+  if (!paused) animationClock += elapsed;
   if (started && !paused) {
-    if (animation && now - animation.startedAt >= 300) {
+    if (animation && animationClock - animation.startedAt >= 300) {
       animation = null;
       resolve();
     } else if (!animation && state.phase === 'resolving') {
@@ -123,7 +130,7 @@ function frame(now: number): void {
       }
     }
   }
-  renderer.draw(state, animation, now);
+  renderer.draw(state, animation, animationClock);
   updateHud();
   requestAnimationFrame(frame);
 }
@@ -131,18 +138,16 @@ function frame(now: number): void {
 function start(): void {
   started = true;
   paused = false;
+  playArea.classList.remove('paused');
   startOverlay.hidden = true;
   pauseOverlay.hidden = true;
 }
 
-let pausedAt = 0;
 function togglePause(): void {
   if (!started || state.phase === 'gameover') return;
   paused = !paused;
   pauseOverlay.hidden = !paused;
-  // Freeze the pop animation clock while paused.
-  if (paused) pausedAt = performance.now();
-  else if (animation) animation.startedAt += performance.now() - pausedAt;
+  playArea.classList.toggle('paused', paused);
 }
 
 function restart(): void {

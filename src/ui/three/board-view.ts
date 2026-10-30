@@ -12,12 +12,12 @@ export function isWebGLAvailable(): boolean {
   try { const canvas = document.createElement('canvas'); return !!(canvas.getContext('webgl2') || canvas.getContext('webgl')); } catch { return false; }
 }
 export class ThreeRenderer implements BoardRenderer {
-  private readonly renderer: T.WebGLRenderer;
+  private readonly renderer!: T.WebGLRenderer;
   private readonly scene = new T.Scene();
   private readonly camera = new T.PerspectiveCamera(22, 1, 0.1, 150);
   private readonly cache = new MaterialCache();
-  private readonly layers: BlobLayers;
-  private readonly particles: Particles;
+  private readonly layers!: BlobLayers;
+  private readonly particles!: Particles;
   private readonly bridges = new Float32Array(131 * 4);
   private readonly popped = new Uint8Array(78);
   private readonly chainText = document.createElement('div');
@@ -28,12 +28,12 @@ export class ThreeRenderer implements BoardRenderer {
   constructor(private readonly canvas: HTMLCanvasElement) {
     try {
       this.renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
-    } catch (error) { this.cache.dispose(); throw error; }
-    configureRenderer(this.renderer); this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = T.PCFSoftShadowMap;
-    this.scene.add(buildWell(this.cache)); lightScene(this.scene, true);
-    this.layers = new BlobLayers(this.scene, this.cache); this.particles = new Particles(this.scene);
-    this.chainText.className = 'chain-pop'; canvas.parentElement?.appendChild(this.chainText);
-    canvas.addEventListener('webglcontextlost', this.lost); this.resize();
+      configureRenderer(this.renderer); this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+      this.scene.add(buildWell(this.cache)); lightScene(this.scene, true);
+      this.layers = new BlobLayers(this.scene, this.cache); this.particles = new Particles(this.scene);
+      this.chainText.className = 'chain-pop'; canvas.parentElement?.appendChild(this.chainText);
+      canvas.addEventListener('webglcontextlost', this.lost); this.resize();
+    } catch (error) { this.dispose(); throw error; }
   }
   private readonly lost = (event: Event): void => { event.preventDefault(); };
   resize(): void {
@@ -97,7 +97,13 @@ export class ThreeRenderer implements BoardRenderer {
   drawNextPanel(canvas: HTMLCanvasElement, next: PairColors | undefined, later: PairColors | undefined): void {
     let tray = this.trays.get(canvas);
     if (!tray) {
-      try { tray = new NextTray(canvas, this.cache); }
+      try { tray = new NextTray(canvas, this.cache, (next, later) => {
+        const current = this.trays.get(canvas);
+        current?.dispose();
+        const fallback = this.fallbackTray(canvas);
+        this.trays.set(canvas, fallback);
+        fallback.drawNextPanel(fallback.element, next, later);
+      }); }
       catch { tray = this.fallbackTray(canvas); }
       this.trays.set(canvas, tray);
     }
@@ -118,8 +124,8 @@ export class ThreeRenderer implements BoardRenderer {
     if (this.disposed) return; this.disposed = true;
     this.canvas.removeEventListener('webglcontextlost', this.lost); this.chainText.remove();
     for (const tray of this.trays.values()) tray.dispose(); this.trays.clear();
-    this.layers.dispose(); this.particles.dispose();
+    this.layers?.dispose(); this.particles?.dispose();
     this.scene.traverse(object => { if (object instanceof T.DirectionalLight) object.shadow.dispose(); });
-    this.cache.dispose(); this.renderer.dispose(); this.scene.clear();
+    this.cache.dispose(); this.renderer?.dispose(); this.scene.clear();
   }
 }

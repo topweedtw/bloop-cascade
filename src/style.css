@@ -50,3 +50,5 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   .chain-pop.show { animation: chain-pop-fade .6s linear; }
 }
 @keyframes chain-pop-fade { from { opacity: 1; } to { opacity: 0; } }
+
+.play-area.paused .chain-pop { animation-play-state: paused; }

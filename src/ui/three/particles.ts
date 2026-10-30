@@ -30,7 +30,7 @@ export class Particles {
   // Three multiplies non-attenuated point size by renderer pixelRatio internally.
   resize(cellPixels: number): void { this.material.size = 0.18 * cellPixels; }
   burst(animation: PopAnimation): void {
-    this.count = 0; this.start = animation.startedAt;
+    this.count = 0; this.start = animation.startedAt; this.material.opacity = 1;
     for (let c = 0; c < animation.cells.length; c++) {
       const cell = animation.cells[c]!; if (cell.y < 1) continue;
       this.color.set(PALETTE[cell.color]!);
