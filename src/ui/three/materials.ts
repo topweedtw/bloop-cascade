@@ -4,7 +4,7 @@ export class MaterialCache {
   readonly sphere = new T.SphereGeometry(0.44, 24, 16);
   readonly cylinder = new T.CylinderGeometry(0.27, 0.27, 1, 16);
   readonly plane = new T.PlaneGeometry(1, 1);
-  readonly bodies = PALETTE.map(color => new T.MeshPhysicalMaterial({ color, emissive: color, emissiveIntensity: 0.3, clearcoat: 1, clearcoatRoughness: 0.1, roughness: 0.25 }));
+  readonly bodies = PALETTE.map(color => new T.MeshPhysicalMaterial({ color, emissive: color, emissiveIntensity: 0.16, clearcoat: 1, clearcoatRoughness: 0.1, roughness: 0.25 }));
   readonly ghost = PALETTE.map(color => new T.MeshPhysicalMaterial({ color, transparent: true, opacity: 0.19, depthWrite: false, roughness: 0.25 }));
   readonly popping = this.bodies.map(material => { const copy = material.clone(); copy.transparent = true; copy.depthWrite = false; return copy; });
   readonly garbage = new T.MeshPhysicalMaterial({ color: '#e5e9f5', transparent: true, opacity: 0.6, clearcoat: 1, roughness: 0.15 });

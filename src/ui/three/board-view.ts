@@ -40,6 +40,7 @@ export class ThreeRenderer implements BoardRenderer {
     const rect = this.canvas.getBoundingClientRect();
     const width = Math.max(1, rect.width), height = Math.max(1, rect.height);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); this.renderer.setSize(width, height, false);
+    this.particles.resize(width / BOARD_WIDTH);
     this.camera.aspect = width / height;
     // Width is calibrated at the grid plane, preserving the input's 6.84-unit pitch.
     this.distance = cameraDistance(BOARD_WIDTH, 0, this.camera.aspect);
@@ -97,11 +98,22 @@ export class ThreeRenderer implements BoardRenderer {
     let tray = this.trays.get(canvas);
     if (!tray) {
       try { tray = new NextTray(canvas, this.cache); }
-      catch { tray = new CanvasRenderer(canvas); }
+      catch { tray = this.fallbackTray(canvas); }
       this.trays.set(canvas, tray);
     }
-    if (tray instanceof NextTray) tray.draw(next, later); else tray.drawNextPanel(canvas, next, later);
+    if (tray instanceof NextTray) {
+      try { tray.draw(next, later); return; }
+      catch { tray.dispose(); tray = this.fallbackTray(canvas); this.trays.set(canvas, tray); }
+    }
+    tray.drawNextPanel(tray.element, next, later);
   }
+  private fallbackTray(canvas: HTMLCanvasElement): CanvasRenderer {
+    // An acquired WebGL context cannot become a 2D context, even after disposal.
+    const replacement = canvas.cloneNode(false) as HTMLCanvasElement;
+    canvas.replaceWith(replacement);
+    return new CanvasRenderer(replacement);
+  }
+
   dispose(): void {
     if (this.disposed) return; this.disposed = true;
     this.canvas.removeEventListener('webglcontextlost', this.lost); this.chainText.remove();

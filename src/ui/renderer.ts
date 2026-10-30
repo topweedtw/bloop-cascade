@@ -2,11 +2,11 @@ import { HEIGHT, WIDTH, VISIBLE_ROWS, movePair, pairCells, type Board, type Game
 import type { BoardRenderer, PopAnimation } from './renderer-types';
 
 const COLORS = [
-  ['#ff6b87', '#ff2d55'],
-  ['#5cb0ff', '#0a84ff'],
-  ['#ffe45c', '#e6b800'],
-  ['#d68bf7', '#bf5af2'],
-  ['#62e589', '#30d158'],
+  ['#ff2d55', '#d91e48'],
+  ['#0a84ff', '#0064d9'],
+  ['#ffd60a', '#e5b800'],
+  ['#bf5af2', '#9e36d5'],
+  ['#30d158', '#18aa40'],
 ] as const;
 
 export type { PopAnimation };
@@ -24,6 +24,8 @@ export class CanvasRenderer implements BoardRenderer {
     if (!context) throw new Error('Canvas 2D context is unavailable.');
     this.context = context;
   }
+
+  get element(): HTMLCanvasElement { return this.canvas; }
 
   dispose(): void {}
 
@@ -100,13 +102,13 @@ export class CanvasRenderer implements BoardRenderer {
   private drawBoard(): void {
     const ctx = this.context;
     const radius = this.cell * 0.18;
-    ctx.fillStyle = '#171d4a';
+    ctx.fillStyle = '#e5ddf5';
     this.roundRect(ctx, this.offsetX - 3, this.offsetY - 3, WIDTH * this.cell + 6, VISIBLE_ROWS * this.cell + 6, radius);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.18)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ff78b2';
+    ctx.lineWidth = 4;
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,.06)';
+    ctx.strokeStyle = 'rgba(108,78,156,.12)';
     ctx.lineWidth = 1;
     for (let x = 1; x < WIDTH; x++) {
       const px = this.offsetX + x * this.cell;
