@@ -1,7 +1,9 @@
 import './style.css';
 import { createGame, hardDrop, moveLeft, moveRight, rotateCCW, rotateCW, softDrop, stepResolve, tick, type GameState } from './core';
 import { bindInput } from './ui/input';
-import { CanvasRenderer, type PopAnimation } from './ui/renderer';
+import { CanvasRenderer } from './ui/renderer';
+import type { BoardRenderer, PopAnimation } from './ui/renderer-types';
+import { ThreeRenderer, isWebGLAvailable } from './ui/three-renderer';
 import { loadHighScore, saveHighScore } from './ui/storage';
 import { gravityInterval, randomSeed } from './ui/pacing';
 
@@ -37,7 +39,20 @@ const startOverlay = requireElement<HTMLElement>('#start-overlay');
 const pauseOverlay = requireElement<HTMLElement>('#pause-overlay');
 const gameOverOverlay = requireElement<HTMLElement>('#gameover-overlay');
 const finalScore = requireElement<HTMLElement>('#final-score');
-const renderer = new CanvasRenderer(board);
+function createRenderer(): BoardRenderer {
+  if (isWebGLAvailable()) {
+    try {
+      const webgl = new ThreeRenderer(board);
+      document.documentElement.dataset.renderer = 'webgl';
+      return webgl;
+    } catch (error) {
+      console.warn('WebGL renderer unavailable, using 2D canvas.', error);
+    }
+  }
+  document.documentElement.dataset.renderer = 'canvas2d';
+  return new CanvasRenderer(board);
+}
+const renderer = createRenderer();
 const seedParam = Number.parseInt(new URLSearchParams(location.search).get('seed') ?? '', 10);
 const newSeed = (): number => (Number.isFinite(seedParam) ? seedParam >>> 0 : randomSeed());
 let state = createGame({ seed: newSeed() });

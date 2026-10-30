@@ -27,3 +27,7 @@ canvas#board { width: 100%; height: 100%; display: block; touch-action: none; }
 .overlay p { margin: 0 0 1rem; }
 .overlay button { border: 0; border-radius: 999px; padding: .7rem 1.15rem; background: #f46f9a; font-weight: 900; }
 @media (min-width: 720px) { .game-shell { width: min(820px, 100%); grid-template-columns: auto 1fr; align-items: start; column-gap: 24px; } .topbar { grid-column: 1 / -1; } .board-row { --bw: min(380px, 39dvh); grid-column: 1; grid-row: 2; } .hud { grid-column: 2; grid-row: 2; display: grid; gap: 16px; align-content: start; justify-content: start; padding-top: 8px; } .controls { grid-column: 1; grid-row: 3; } }
+
+.chain-pop { position: absolute; left: 50%; top: 38%; transform: translate(-50%, 0); pointer-events: none; opacity: 0; white-space: nowrap; font: 900 clamp(18px, calc(var(--bw) * 0.1), 40px) system-ui, sans-serif; color: #fff4a8; text-shadow: 0 0 9px #7b3ff2, 0 2px 0 #4a1fa8; }
+.chain-pop.show { animation: chain-pop-rise .6s ease-out; }
+@keyframes chain-pop-rise { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.7); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.15); } 60% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -30px) scale(1); } }

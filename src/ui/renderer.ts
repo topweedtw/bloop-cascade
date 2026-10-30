@@ -1,4 +1,5 @@
-import { HEIGHT, WIDTH, VISIBLE_ROWS, movePair, pairCells, type Blob, type Board, type GameState, type PairColors } from '../core';
+import { HEIGHT, WIDTH, VISIBLE_ROWS, movePair, pairCells, type Board, type GameState, type PairColors } from '../core';
+import type { BoardRenderer, PopAnimation } from './renderer-types';
 
 const COLORS = [
   ['#fb7192', '#ef375f'],
@@ -8,16 +9,9 @@ const COLORS = [
   ['#58dfa1', '#1ba86a'],
 ] as const;
 
-export interface PopAnimation {
-  cells: Blob[];
-  /** Board snapshot taken before the popped cells were cleared and gravity applied. */
-  board: Board;
-  startedAt: number;
-  chain: number;
-  scoreGained: number;
-}
+export type { PopAnimation };
 
-export class CanvasRenderer {
+export class CanvasRenderer implements BoardRenderer {
   private readonly context: CanvasRenderingContext2D;
   private width = 1;
   private height = 1;
