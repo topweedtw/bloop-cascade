@@ -20,6 +20,7 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () 
   const keydown = (event: KeyboardEvent): void => {
     const key = event.code === 'Space' ? 'Space' : event.key;
     if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Space', 'z', 'Z', 'x', 'X', 'p', 'P', 'Escape', 'r', 'R'].includes(key)) event.preventDefault();
+    if (event.repeat && !['ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(key)) return;
     if (key === 'ArrowUp' || key === 'Space') return actions.hardDrop();
     if (key === 'z' || key === 'Z') return actions.rotateCCW();
     if (key === 'x' || key === 'X') return actions.rotateCW();
@@ -64,12 +65,20 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () 
     if (dy > 48 && performance.now() - startedAt < 240) actions.hardDrop();
     else if (Math.abs(dx) < 12 && Math.abs(dy) < 12) actions.rotateCW();
   };
+  const pointerCancel = (event: PointerEvent): void => {
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+  };
+  const blur = (): void => {
+    for (const id of held.values()) { window.clearTimeout(id); window.clearInterval(id); }
+    held.clear();
+  };
+  window.addEventListener('blur', blur);
   window.addEventListener('keydown', keydown, { passive: false });
   window.addEventListener('keyup', keyup);
   canvas.addEventListener('pointerdown', pointerDown);
   canvas.addEventListener('pointermove', pointerMove);
   canvas.addEventListener('pointerup', pointerUp);
-  canvas.addEventListener('pointercancel', pointerUp);
+  canvas.addEventListener('pointercancel', pointerCancel);
   return () => {
     for (const id of held.values()) { window.clearTimeout(id); window.clearInterval(id); }
     window.removeEventListener('keydown', keydown);
@@ -77,6 +86,7 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () 
     canvas.removeEventListener('pointerdown', pointerDown);
     canvas.removeEventListener('pointermove', pointerMove);
     canvas.removeEventListener('pointerup', pointerUp);
-    canvas.removeEventListener('pointercancel', pointerUp);
+    canvas.removeEventListener('pointercancel', pointerCancel);
+    window.removeEventListener('blur', blur);
   };
 }

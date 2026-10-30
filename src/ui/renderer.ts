@@ -1,4 +1,4 @@
-import { HEIGHT, WIDTH, VISIBLE_ROWS, movePair, pairCells, type Blob, type GameState, type PairColors } from '../core';
+import { HEIGHT, WIDTH, VISIBLE_ROWS, movePair, pairCells, type Blob, type Board, type GameState, type PairColors } from '../core';
 
 const COLORS = [
   ['#fb7192', '#ef375f'],
@@ -10,6 +10,8 @@ const COLORS = [
 
 export interface PopAnimation {
   cells: Blob[];
+  /** Board snapshot taken before the popped cells were cleared and gravity applied. */
+  board: Board;
   startedAt: number;
   chain: number;
   scoreGained: number;
@@ -46,11 +48,12 @@ export class CanvasRenderer {
     const ctx = this.context;
     ctx.clearRect(0, 0, this.width, this.height);
     this.drawBoard();
-    this.drawConnections(state);
+    const board = animation ? animation.board : state.board;
     const popping = new Set((animation?.cells ?? []).map(cell => `${cell.x},${cell.y}`));
+    this.drawConnections(board, popping);
     for (let y = 1; y < HEIGHT; y++) {
       for (let x = 0; x < WIDTH; x++) {
-        const cell = state.board[y]![x];
+        const cell = board[y]![x];
         if (cell !== null && cell !== undefined && !popping.has(`${x},${y}`)) this.drawCell(x, y, cell);
       }
     }
@@ -99,14 +102,14 @@ export class CanvasRenderer {
     }
   }
 
-  private drawConnections(state: GameState): void {
+  private drawConnections(board: Board, popping: Set<string>): void {
     const ctx = this.context;
     for (let y = 1; y <= VISIBLE_ROWS; y++) {
       for (let x = 0; x < WIDTH; x++) {
-        const value = state.board[y]![x];
-        if (typeof value !== 'number') continue;
+        const value = board[y]![x];
+        if (typeof value !== 'number' || popping.has(`${x},${y}`)) continue;
         for (const [dx, dy] of [[1, 0], [0, 1]] as const) {
-          if (state.board[y + dy]?.[x + dx] !== value) continue;
+          if (board[y + dy]?.[x + dx] !== value || popping.has(`${x + dx},${y + dy}`)) continue;
           const a = this.center(x, y);
           const b = this.center(x + dx, y + dy);
           const palette = COLORS[value % COLORS.length]!;

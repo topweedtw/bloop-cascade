@@ -3,6 +3,7 @@ import { createGame, hardDrop, moveLeft, moveRight, rotateCCW, rotateCW, softDro
 import { bindInput } from './ui/input';
 import { CanvasRenderer, type PopAnimation } from './ui/renderer';
 import { loadHighScore, saveHighScore } from './ui/storage';
+import { gravityInterval, randomSeed } from './ui/pacing';
 
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('Application root is missing.');
@@ -21,7 +22,7 @@ app.innerHTML = `
         <div>分數<strong id="score">0</strong></div><div>最高分<strong id="high-score">0</strong></div><div>連鎖<strong id="chain">0 / 0</strong></div>
         <div class="previews"><div class="preview"><small>下一組</small><canvas id="next"></canvas></div><div class="preview"><small>下下組</small><canvas id="next-next"></canvas></div></div>
       </section>
-      <nav class="controls" aria-label="遊戲操作"><button type="button" data-action="left" aria-label="向左">←</button><button type="button" data-action="ccw" aria-label="逆時針旋轉">↺</button><button type="button" data-action="cw" aria-label="順時針旋轉">↻</button><button type="button" data-action="right" aria-label="向右">→</button><button type="button" data-action="drop" aria-label="快速落下">⤓</button></nav>
+      <nav class="controls" aria-label="遊戲操作"><button type="button" data-action="left" aria-label="向左">←</button><button type="button" data-action="ccw" aria-label="逆時針旋轉">↺</button><button type="button" data-action="cw" aria-label="順時針旋轉">↻</button><button type="button" data-action="right" aria-label="向右">→</button><button type="button" data-action="soft" aria-label="加速落下">↓</button><button type="button" data-action="drop" aria-label="直接落下">⤓</button></nav>
     </div>
   </section>`;
 
@@ -36,13 +37,17 @@ const pauseOverlay = requireElement<HTMLElement>('#pause-overlay');
 const gameOverOverlay = requireElement<HTMLElement>('#gameover-overlay');
 const finalScore = requireElement<HTMLElement>('#final-score');
 const renderer = new CanvasRenderer(board);
-let state = createGame();
+const seedParam = Number.parseInt(new URLSearchParams(location.search).get('seed') ?? '', 10);
+const newSeed = (): number => (Number.isFinite(seedParam) ? seedParam >>> 0 : randomSeed());
+let state = createGame({ seed: newSeed() });
 let high = loadHighScore();
 let started = false;
 let paused = false;
 let animation: PopAnimation | null = null;
 let lastFrame = performance.now();
 let fallElapsed = 0;
+let playMs = 0;
+let hudKey = '';
 
 function requireElement<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -50,9 +55,6 @@ function requireElement<T extends HTMLElement>(selector: string): T {
   return element;
 }
 
-function gravityInterval(): number {
-  return Math.max(130, 760 - Math.min(430, state.score * 0.45) - Math.min(170, performance.now() / 750));
-}
 
 function act(action: (game: GameState) => GameState): void {
   if (!started || paused || animation || state.phase !== 'falling') return;
@@ -60,14 +62,18 @@ function act(action: (game: GameState) => GameState): void {
 }
 
 function resolve(): void {
+  const before = state.board;
   const result = stepResolve(state);
   state = result.state;
   const event = result.events[0];
-  if (event) animation = { cells: event.popped, startedAt: performance.now(), chain: event.chain, scoreGained: event.scoreGained };
+  if (event) animation = { cells: event.popped, board: before, startedAt: performance.now(), chain: event.chain, scoreGained: event.scoreGained };
 }
 
-function updateHud(): void {
-  high = saveHighScore(state.score);
+function updateHud(force = false): void {
+  const key = `${state.score}|${state.chain}|${state.maxChain}|${state.phase}|${JSON.stringify(state.nextQueue)}`;
+  if (!force && key === hudKey) return;
+  hudKey = key;
+  if (state.score > high) high = saveHighScore(state.score);
   score.textContent = String(state.score);
   highScore.textContent = String(high);
   chain.textContent = `${state.chain} / ${state.maxChain}`;
@@ -80,7 +86,7 @@ function updateHud(): void {
 }
 
 function frame(now: number): void {
-  const elapsed = now - lastFrame;
+  const elapsed = Math.min(100, Math.max(0, now - lastFrame));
   lastFrame = now;
   if (started && !paused) {
     if (animation && now - animation.startedAt >= 300) {
@@ -90,7 +96,8 @@ function frame(now: number): void {
       resolve();
     } else if (!animation && state.phase === 'falling') {
       fallElapsed += elapsed;
-      if (fallElapsed >= gravityInterval()) {
+      playMs += elapsed;
+      if (fallElapsed >= gravityInterval(state.score, playMs)) {
         fallElapsed = 0;
         state = tick(state);
       }
@@ -115,9 +122,10 @@ function togglePause(): void {
 }
 
 function restart(): void {
-  state = createGame();
+  state = createGame({ seed: newSeed() });
   animation = null;
   fallElapsed = 0;
+  playMs = 0;
   gameOverOverlay.hidden = true;
   start();
 }
@@ -142,6 +150,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]
     else if (action === 'right') actions.right();
     else if (action === 'ccw') actions.rotateCCW();
     else if (action === 'cw') actions.rotateCW();
+    else if (action === 'soft') actions.softDrop();
     else if (action === 'drop') actions.hardDrop();
   };
   button.addEventListener('pointerdown', event => { event.preventDefault(); handler(); });
@@ -151,7 +160,8 @@ requireElement<HTMLButtonElement>('#restart').addEventListener('click', restart)
 startOverlay.addEventListener('click', start);
 pauseOverlay.addEventListener('click', togglePause);
 gameOverOverlay.addEventListener('click', restart);
-window.addEventListener('resize', () => renderer.resize());
+document.addEventListener('visibilitychange', () => { if (document.hidden && started && !paused && state.phase !== 'gameover') togglePause(); });
+window.addEventListener('resize', () => { renderer.resize(); updateHud(true); });
 renderer.resize();
 updateHud();
 requestAnimationFrame(frame);
