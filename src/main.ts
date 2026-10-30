@@ -135,10 +135,14 @@ function start(): void {
   pauseOverlay.hidden = true;
 }
 
+let pausedAt = 0;
 function togglePause(): void {
   if (!started || state.phase === 'gameover') return;
   paused = !paused;
   pauseOverlay.hidden = !paused;
+  // Freeze the pop animation clock while paused.
+  if (paused) pausedAt = performance.now();
+  else if (animation) animation.startedAt += performance.now() - pausedAt;
 }
 
 function restart(): void {
@@ -180,6 +184,12 @@ requireElement<HTMLButtonElement>('#restart').addEventListener('click', restart)
 startOverlay.addEventListener('click', start);
 pauseOverlay.addEventListener('click', togglePause);
 gameOverOverlay.addEventListener('click', restart);
+// WebGL context loss: pause, then reload on restore (high score is persisted; the run in progress is lost).
+board.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  if (started && !paused && state.phase !== 'gameover') togglePause();
+});
+board.addEventListener('webglcontextrestored', () => location.reload());
 document.addEventListener('visibilitychange', () => { if (document.hidden && started && !paused && state.phase !== 'gameover') togglePause(); });
 window.addEventListener('resize', () => { renderer.resize(); updateHud(true); });
 renderer.resize();

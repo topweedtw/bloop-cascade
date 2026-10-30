@@ -38,3 +38,15 @@
 - **Validation:** `npm test -- --run` passes all 141 tests, and `npm run build` succeeds.
 
 Follow-up: preview redraw fixed in 44a2766. UI/DOM tests deferred (known issue).
+
+---
+## 3D renderer review (kiro-cli gpt-5.6-luna, commits c81ccf4..927605b)
+- **HIGH — `src/main.ts:42-55`, `src/ui/three-renderer.ts:547-564`:** `createRenderer()` catches only board construction. Lazy `NextPanelView` creation can throw outside that fallback and abort startup. **Fix:** construct both WebGL views inside the same guarded path, or fall back to `CanvasRenderer` if the preview context fails.
+- **HIGH — `src/ui/three-renderer.ts:110-117, 290-323, 638-645`:** No application handling exists for `webglcontextlost` or an unrestorable context; the game remains on the WebGL path and can render blank. **Fix:** handle loss/restoration on both canvases and rebuild resources or switch to the 2D renderer.
+- **MEDIUM — `src/main.ts:111-126`, `src/ui/three-renderer.ts:357-365`:** Pop progress uses wall-clock time while paused because `draw()` still runs with advancing `now`. A paused pop can finish visually and resolve immediately on resume. **Fix:** freeze animation time while paused or shift `startedAt` by the pause duration.
+- **MEDIUM — `src/ui/three-renderer.ts:393-415`, `src/core/pair.ts:6-13`:** Each falling-frame draw repeatedly allocates pairs through immutable `movePair`, position arrays through `pairCells`, color arrays, and a bridge callback closure. **Fix:** compute ghost coordinates with reusable scalars/scratch storage and avoid temporary arrays in the RAF path.
+- **MEDIUM — `src/ui/three-renderer.ts:250-253, 428-441`:** `commit()` marks every instanced mesh’s full instance buffer dirty on every frame, including inactive meshes. **Fix:** mark only changed meshes, use update ranges, and avoid rebuilding static board matrices every RAF.
+- **MEDIUM — `src/ui/three-renderer.ts:110-112, 130-139, 292-307`:** The default mobile path combines antialiasing, DPR up to 2, a 1024² PCF soft-shadow map, high-segment spheres, physical materials, and shadow casting for blobs and bridges. **Fix:** cap DPR lower on mobile, disable or reduce shadows for coarse pointers, lower sphere segments, and use cheaper materials where possible.
+- **LOW — `src/ui/three-renderer.ts:41-104, 290-323, 547-577`, `src/ui/renderer-types.ts:12-16`:** WebGL renderers, scene resources, and the global geometry/material/texture cache have no disposal path. Replacing `NextPanelView`, recovering from context loss, or abandoning a partially constructed renderer can leak GPU resources. **Fix:** add an explicit `dispose()` lifecycle that releases scene resources and renderer state before replacement or fallback.
+
+Fixed in next commit: NEXT tray WebGL failure falls back to 2D; webglcontextlost pauses + reload on restore; pop clock frozen while paused; 512px shadow map on coarse pointer. Deferred: ghost/pairCells per-frame allocations, full instance-buffer dirtying, dispose() lifecycle.

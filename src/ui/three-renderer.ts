@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { HEIGHT, VISIBLE_ROWS, WIDTH, movePair, pairCells, type GameState, type PairColors } from '../core';
 import type { BoardRenderer, PopAnimation } from './renderer-types';
+import { CanvasRenderer } from './renderer';
 import { cellIndex, cellToWorld, forEachBridge, type WorldPoint } from './three-layout';
 
 // red, blue, yellow, purple, green
@@ -129,7 +130,9 @@ function addLights(scene: Scene, shadows: boolean): DirectionalLight {
   sun.position.set(-3, 6, 9);
   if (shadows) {
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    // Smaller shadow map on touch devices to keep mobile GPUs smooth.
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    sun.shadow.mapSize.set(coarse ? 512 : 1024, coarse ? 512 : 1024);
     sun.shadow.camera.left = -5; sun.shadow.camera.right = 5;
     sun.shadow.camera.top = 8; sun.shadow.camera.bottom = -8;
     sun.shadow.camera.near = 1; sun.shadow.camera.far = 30;
@@ -286,6 +289,8 @@ export class ThreeRenderer implements BoardRenderer {
   private chainPop: HTMLDivElement | null = null;
   private cell = 1;
   private nextView: NextPanelView | null = null;
+  /** 2D fallback for the NEXT tray if its WebGL context cannot be created. */
+  private nextFallback: CanvasRenderer | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = webglOptions(canvas);
@@ -545,8 +550,17 @@ export class ThreeRenderer implements BoardRenderer {
   }
 
   drawNextPanel(canvas: HTMLCanvasElement, nextPair: PairColors | undefined, nextNextPair: PairColors | undefined): void {
-    if (!this.nextView || this.nextView.canvas !== canvas) this.nextView = new NextPanelView(canvas);
-    this.nextView.draw(nextPair, nextNextPair);
+    if (!this.nextFallback && (!this.nextView || this.nextView.canvas !== canvas)) {
+      try {
+        this.nextView = new NextPanelView(canvas);
+      } catch (error) {
+        console.warn('NEXT tray WebGL unavailable, using 2D canvas.', error);
+        this.nextView = null;
+        this.nextFallback = new CanvasRenderer(document.createElement('canvas'));
+      }
+    }
+    if (this.nextFallback) this.nextFallback.drawNextPanel(canvas, nextPair, nextNextPair);
+    else this.nextView?.draw(nextPair, nextNextPair);
   }
 }
 
