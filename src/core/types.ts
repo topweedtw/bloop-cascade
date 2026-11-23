@@ -18,7 +18,7 @@ export interface Blob extends Position { color: Color }
 export interface Group { color: Color; cells: Position[] }
 export interface ResolveEvent { popped: Blob[]; chain: number; scoreGained: number; groups: Group[]; colors: number }
 export type Phase = 'falling' | 'resolving' | 'gameover';
-export type Action = 'moveLeft' | 'moveRight' | 'rotateCW' | 'rotateCCW' | 'softDrop' | 'hardDrop' | 'tick';
+export type Action = 'moveLeft' | 'moveRight' | 'rotateCW' | 'rotateCCW' | 'softDrop' | 'hardDrop' | 'tick' | 'lockTick';
 export interface GameState {
   board: Board;
   currentPair: Pair | null;
@@ -30,5 +30,16 @@ export interface GameState {
   maxChain: number;
   phase: Phase;
   pendingGarbage: number;
+  /** Lock delay length in lockTick calls; 0 locks as soon as the pair is blocked. */
+  lockDelayTicks: number;
+  /** lockTick calls left before a grounded pair locks. */
+  lockDelayRemaining: number;
+  /** Delay resets spent by moves/rotations while the pair stays grounded (cap 8). */
+  lockResetsUsed: number;
+  /** Score carried between chains that has not yet become a whole garbage cell. */
+  garbageLeftover: number;
+  /** scoreGained summed over the chain in progress; reset when a chain starts and when it ends. */
+  chainScore: number;
 }
-export interface ResolveResult { state: GameState; events: ResolveEvent[] }
+/** outgoingGarbage is 0 unless this call ended a chain and the offset left garbage to send. */
+export interface ResolveResult { state: GameState; events: ResolveEvent[]; outgoingGarbage: number }
