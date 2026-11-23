@@ -6,6 +6,11 @@ export function computeGarbage(score: number, targetPoint = 70): { count: number
   const count = Math.floor(score / targetPoint);
   return { count, leftover: score - count * targetPoint };
 }
+/** Cancels outgoing garbage against incoming garbage. Surplus outgoing is sent; surplus incoming remains. */
+export function offsetGarbage(outgoing: number, incoming: number): { sent: number; remainingIncoming: number } {
+  if (!Number.isInteger(outgoing) || outgoing < 0 || !Number.isInteger(incoming) || incoming < 0) throw new RangeError('outgoing and incoming must be nonnegative integers');
+  return outgoing >= incoming ? { sent: outgoing - incoming, remainingIncoming: 0 } : { sent: 0, remainingIncoming: incoming - outgoing };
+}
 /** Returns a new board, consuming rng. Each batch sends one cell per column;
  * a shuffled column order chooses partial rows. Cells enter from above and fall
  * to the first obstruction; full columns are skipped. At most 30 are placed.

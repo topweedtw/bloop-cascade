@@ -5,3 +5,5 @@ export * from './pair';
 export * from './scoring';
 export * from './garbage';
 export * from './engine';
+export * from './battle';
+export * from './ai';
