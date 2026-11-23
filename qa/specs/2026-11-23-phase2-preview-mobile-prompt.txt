@@ -1,0 +1,33 @@
+你是獨立的網頁驗收測試員。請在本機（這台 Linux box）的 headless Chrome 上，自己用 puppeteer 寫測試程式並在前景執行，驗收下列網址，自行判定每一項 PASS 或 FAIL，並寫出依據。不要修改專案程式庫原始碼。不要部署、不要 git commit／push、不要印任何金鑰。你沒有這個專案的實作前情，只依本說明與你在瀏覽器裡實際看到的結果判定。
+
+(網址與視窗)
+- 網址：https://58253f2a.puyo-9zw.pages.dev/?seed=7
+  這是 Cloudflare Pages preview，不是正式站。
+- 視窗：模擬手機直式。emulate viewport 390x844、deviceScaleFactor 2、isMobile true、hasTouch true，然後把視窗 resize 成 390x844。報告裡寫實測 innerWidth / innerHeight / scrollWidth。
+
+(工具)
+- Chrome：/usr/bin/google-chrome。puppeteer-core 已安裝在 /tmp/uxreview（ESM 可用 createRequire('/tmp/uxreview/')('puppeteer-core') 載入）。
+- 建議啟動參數：headless 'new'，args ['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--hide-scrollbars']。
+- 你的測試程式放在 /tmp/puyo-phase2-mobile/，不要放進 repo。
+- 所有 node／chrome 指令都要加 timeout（單一指令不超過 8 分鐘）；結束前 browser.close()，並確認沒有留下自己開的 chrome 程序（只收自己開的）。
+- 不要連線遠端測試主機或使用遠端瀏覽器工具。不要占用 port 5173。整個任務 20 分鐘內完成。
+
+(點擊規則)
+- 點按鈕時：先取該按鈕的 boundingBox 中心點，再用 page.mouse.click(x, y)。不接受 element.click()、dispatchEvent、改 DOM 或 ElementHandle.click() 當作操作。page.evaluate 只能用來「讀」。
+
+(驗收標準)
+F1. 15 秒內頁面載入完成。標題含 Bloop Cascade 或 啵啵連鎖。畫面上能看到模式選擇「無盡模式」和「對戰電腦」。截一張模式選單畫面。
+F2. 主控台沒有 error（收集 console error 與 pageerror；favicon 等 404 列出即可，不因此 FAIL）。
+F3. 在選單、無盡模式、對戰模式，document.documentElement.scrollWidth 都不大於 clientWidth（沒有橫向捲動）。任一處超寬就 FAIL。
+F4. 用真實滑鼠點「無盡模式」。遊戲開始，棋盤可見，模式選單關掉。截一張對局畫面。應能看到方塊（3D 或 2D 皆可）。底部應有操作按鈕。
+F5. 用真實滑鼠點「直接落下」（aria-label「直接落下」或標籤 ⤓）。點完後 2 秒內，棋盤上應留下已鎖定的方塊或進入下一組。再截一張。
+F6. 點「暫停」再點「返回選單」，應回到模式選擇。
+F7. 從選單點「對戰電腦」。兩個棋盤都可見，標籤有「玩家」與「電腦」。在 390 寬直式畫面，電腦棋盤應在玩家棋盤上方或明顯較小，操作按鈕在下方。不應被裁切到無法辨識，也不可橫向捲動。截一張對戰畫面。
+F8. 對戰開始後 20 秒內，電腦棋盤應有變化。若 20 秒內電腦完全不動，FAIL。
+F9. 可見的 UI 文字不得出現 Puyo、Puyo Puyo、Sega、Compile 這些字（大小寫不計）。只查頁面上實際渲染的文字。
+
+(產出)
+- 報告寫到 qa/evidence/2026-11-23-phase2-preview-mobile-report.md，一開始就建立並立刻 append。
+- 截圖檔名以 qa/evidence/2026-11-23-phase2-preview-mobile- 開頭。
+- 報告最後一行固定寫「總判定：PASS」或「總判定：FAIL」（任一項 FAIL、無法判定或 BLOCKED 都寫 FAIL）。
+- 除了報告、截圖與 /tmp/puyo-phase2-mobile/ 內你自己的程式，不要修改任何檔案。

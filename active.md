@@ -1,0 +1,13 @@
+# Bloop Cascade（啵啵連鎖）— active.md
+- 維護者 2026-11-23 18:57（台北）同意做 Phase 2
+- 正式站（尚未更新）：https://bubble.zwlegend.com/（備用 https://puyo-9zw.pages.dev/），Pages 專案 puyo
+- Phase 2 preview：https://58253f2a.puyo-9zw.pages.dev/（別名 https://feat-phase-2.puyo-9zw.pages.dev/）
+- 技術：Vite + TypeScript + three.js（玩家 3D、對戰電腦 2D）＋ 2D 備援；vitest 221
+- 部署：npm test && npm run build 後，wrangler pages deploy dist --project-name puyo --branch <preview|main> --commit-dirty=true。Account 用 CLOUDFLARE_ACCOUNT_ID，token 用 CLOUDFLARE_API_TOKEN。本輪未上 production
+- 版控：本地分支 feat/phase-2-cpu-battle，commit ac3ba03；尚無 GitHub remote，未 push
+- 現況：Phase 2 已在 preview 驗收通過（CPU 對戰、垃圾抵銷與預告、鎖定延遲）。正式上線等維護者同意
+- 驗證：221 測試與 production build 通過；codex 交叉審查 PASS WITH NITS（兩項已修）；獨立桌面／手機驗收 PASS；遠端測試主機煙霧 PASS。dist/index.html sha256 5130230936962737503314bd31eb52b776fb41a82dfac9b733fbb82e7526c84d，與 preview 相同
+- 截圖：qa/evidence/2026-11-23-phase2-preview-{desktop,mobile,smoke}-*
+- 規則：只沿用玩法規則，不用原作名稱與素材
+- 下一步：等維護者同意後，才把同一份 dist 部署 production（--branch main），並核對正式站 sha
+- 已知問題：390 寬標題可能與右上按鈕擠到換行；消除「+分數」對比偏低；未在真實手機測效能；沒有音效（Phase 3）
