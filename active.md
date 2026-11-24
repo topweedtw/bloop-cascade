@@ -6,7 +6,7 @@
 - 部署：`npm test && npm run build`，以環境變數 CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN 執行 wrangler pages deploy dist --project-name puyo。金鑰不入庫
 - 進行中：復古寶石風視覺改版（tracker: puyo-columns-restyle），分支 feat/columns-restyle
 - 方案：design/2026-11-24-columns-restyle-plan.md
-- 狀態：方案完成、前圖已截；kiro-cli 實作中
-- 下一步：codex 審查 → preview 部署 → 等維護者核准才上正式站
+- 狀態：實作＋codex 審查完成；preview https://columns-restyle.puyo-9zw.pages.dev（628bf46b）
+- 下一步：等維護者核准才合併 main 並部署正式站（尚未動 production）
 - 規則：只沿用玩法規則，不用原作名稱與素材；只改視覺
-- 已知問題：現有只有 5 色，參考圖的橙色六角寶石沒有對應色
+- 已知問題：只有 5 色，無橙色六角寶石；canvas 消除動畫未依 reduced-motion 減量；預設改 2D（3D 用 ?renderer=3d）
