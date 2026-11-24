@@ -62,7 +62,7 @@ const resultHeading = requireElement<HTMLElement>('#result-title');
 const finalScore = requireElement<HTMLElement>('#final-score');
 
 function createRenderer(): BoardRenderer {
-  if (isWebGLAvailable()) {
+  if (new URLSearchParams(location.search).get('renderer') === '3d' && isWebGLAvailable()) {
     try {
       const webgl = new ThreeRenderer(board);
       document.documentElement.dataset.renderer = 'webgl';
