@@ -1,81 +1,159 @@
-:root { color-scheme: light; font-family: system-ui, sans-serif; background: #c5eaff; color: #302052; --ink: #442371; --pink: #ff3988; }
+/* Retro jewel-drop look: dark page, procedural stone-wall frame (--stone, set at start-up by ui/stone-wall.ts),
+   black chamfered panels and pixel type (Press Start 2P, SIL OFL 1.1; Chinese falls back to system fonts). */
+:root {
+  color-scheme: dark;
+  --font-pixel: 'Press Start 2P', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'Heiti TC', system-ui, sans-serif;
+  --font-zh: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'Heiti TC', system-ui, sans-serif;
+  --yellow: #ffd84a;
+  --gold: #c8944a;
+  --gold-hi: #f0c878;
+  --brown-dk: #1b0b05;
+  --stone-fallback: #7a3520;
+  font-family: var(--font-pixel);
+  background: #0b0605;
+  color: var(--yellow);
+}
 * { box-sizing: border-box; }
 html, body, #app { min-height: 100%; margin: 0; }
-body { min-height: 100dvh; overscroll-behavior: none; position: relative; overflow-x: hidden; background: linear-gradient(165deg, #a5dfff 0%, #d6c4ff 50%, #ffd4bc 100%) fixed; }
-body::before, body::after { content: ''; position: fixed; z-index: 0; border-radius: 50%; pointer-events: none; will-change: transform; }
-body::before { width: 46vmax; height: 46vmax; left: -14vmax; top: -10vmax; background: radial-gradient(circle, rgba(255,255,255,.75), rgba(255,255,255,0) 68%); animation: float-a 22s ease-in-out infinite alternate; }
-body::after { width: 38vmax; height: 38vmax; right: -12vmax; bottom: -10vmax; background: radial-gradient(circle, rgba(255,150,200,.6), rgba(255,150,200,0) 68%); animation: float-b 26s ease-in-out infinite alternate; }
-#app::before, #app::after { content: ''; position: fixed; z-index: 0; border-radius: 50%; pointer-events: none; will-change: transform; }
-#app::before { width: 18vmax; height: 18vmax; right: 8vw; top: 12vh; background: radial-gradient(circle, rgba(255,240,150,.8), rgba(255,240,150,0) 70%); animation: float-b 18s ease-in-out infinite alternate; }
-#app::after { width: 14vmax; height: 14vmax; left: 6vw; bottom: 16vh; background: radial-gradient(circle, rgba(120,255,200,.6), rgba(120,255,200,0) 70%); animation: float-a 20s ease-in-out infinite alternate; }
-@keyframes float-a { to { transform: translate3d(6vmax, 5vmax, 0) scale(1.1); } }
-@keyframes float-b { to { transform: translate3d(-5vmax, -6vmax, 0) scale(.92); } }
+body { min-height: 100dvh; overscroll-behavior: none; position: relative; overflow-x: hidden; background: radial-gradient(ellipse at 50% 20%, #24120b 0%, #0f0806 55%, #070303 100%) fixed; }
 button { font: inherit; color: inherit; cursor: pointer; }
+
+/* ---- layout skeleton (mobile first; wider screens below) ---- */
 .game { position: relative; z-index: 1; min-height: 100dvh; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: grid; place-items: center; }
-.game-shell { width: min(100%, 520px); display: grid; gap: 12px; }
-.topbar, .hud, .actions { display: flex; align-items: center; gap: 8px; }
-.topbar { justify-content: space-between; }
-h1 { margin: 0; color: var(--ink); text-shadow: 0 2px 0 rgba(255,255,255,.7); font-size: clamp(.9rem, 4vw, 1.45rem); letter-spacing: .03em; }
-.topbar button { white-space: nowrap; }
-@media (max-width: 380px) { .topbar button { padding: .45rem .6rem; font-size: .85rem; } }
-.topbar button, .actions button { border: 2px solid var(--ink); border-radius: 999px; background: linear-gradient(#ff78b1, var(--pink)); color: #fff; padding: .5rem .8rem; font-weight: 800; box-shadow: 0 3px 0 var(--ink); text-shadow: 0 1px 0 rgba(58,31,143,.6); }
-.topbar button:active, .actions button:active, .controls button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
-.boards { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.side { display: grid; gap: 4px; justify-items: center; }
-.board-row { --bw: min(360px, 34dvh, calc((100dvh - 270px) / 2), calc((100vw - 32px) / 1.35)); display: flex; align-items: flex-start; justify-content: center; gap: 8px; }
-.play-area { position: relative; aspect-ratio: 1 / 2; width: var(--bw); flex: none; }
-.next-col { flex: none; width: calc(var(--bw) * 0.32); padding: 6px 4px 4px; display: grid; justify-items: center; gap: 2px; border-radius: 14px; border: 1px solid rgba(255,120,178,.4); background: rgba(255,255,255,.65); box-shadow: inset 0 0 0 2px rgba(255,255,255,.8), 0 2px 8px rgba(58,31,143,.15); }
-.next-label { font-weight: 900; font-size: clamp(.7rem, calc(var(--bw) * 0.045), 1rem); letter-spacing: .12em; color: var(--ink); }
-.next-col canvas { width: 100%; aspect-ratio: 1.75 / 2.5; display: block; }
-canvas#board { width: 100%; height: 100%; display: block; touch-action: none; }
-canvas#cpu-board { width: 100%; height: 100%; display: block; }
-.hud { justify-content: space-between; font-weight: 800; font-size: .79rem; color: #4b3a8c; }
-.hud strong { display: block; color: #2b1f5c; font-size: 1.05rem; }
-.controls { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-.controls button { min-height: 52px; border: 2px solid var(--ink); border-radius: 14px; background: linear-gradient(#50adff, #0878ef); color: #fff; text-shadow: 0 1px 0 rgba(58,31,143,.7); box-shadow: inset 0 2px rgba(255,255,255,.45), 0 3px 0 var(--ink); font-size: 1.45rem; font-weight: 900; touch-action: none; }
-.overlay { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; border-radius: 18px; background: rgba(255,255,255,.78); color: #2b1f5c; backdrop-filter: blur(4px); padding: 20px; }
-.overlay[hidden] { display: none; }
-.overlay h2 { margin: 0 0 .4rem; font-size: 1.8rem; }
-.overlay p { margin: 0 0 1rem; }
-.overlay .choices { display: grid; gap: 10px; justify-items: center; }
-.overlay .choices button { min-width: 9.5em; }
-.overlay button { border: 2px solid var(--ink); border-radius: 999px; padding: .7rem 1.15rem; background: linear-gradient(#ff78b1, var(--pink)); color: #fff; box-shadow: 0 3px 0 var(--ink); text-shadow: 0 1px 0 rgba(58,31,143,.6); font-weight: 900; }
-@media (min-width: 720px) { .game-shell { width: min(820px, 100%); grid-template-columns: auto 1fr; align-items: start; column-gap: 24px; } .topbar { grid-column: 1 / -1; } .board-row { --bw: min(380px, 39dvh); } .boards { grid-column: 1; grid-row: 2; } .hud { grid-column: 2; grid-row: 2; display: grid; gap: 16px; align-content: start; justify-content: start; padding-top: 8px; } .controls { grid-column: 1; grid-row: 3; } }
-
-.chain-pop { position: absolute; left: 50%; top: 38%; transform: translate(-50%, 0); pointer-events: none; z-index: 3; opacity: 0; white-space: nowrap; font: 900 clamp(18px, calc(var(--bw) * 0.1), 40px) system-ui, sans-serif; color: #fff8b5; -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink), 0 0 14px #fff; }
-.chain-pop.show { animation: chain-pop-rise .6s ease-out; }
-@keyframes chain-pop-rise { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.7); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.15); } 60% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -30px) scale(1); } }
-
-button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-.controls button:nth-child(2), .controls button:nth-child(3) { background: linear-gradient(#c987ff, #a23ee5); }
-.controls button:last-child { background: linear-gradient(#ff87b9, var(--pink)); }
-.overlay { box-shadow: inset 0 0 0 2px rgba(255,255,255,.7); }
-@media (prefers-reduced-motion: reduce) {
-  body::before, body::after, #app::before, #app::after { animation: none; will-change: auto; }
-  .chain-pop.show { animation: chain-pop-fade .6s linear; }
+.game-shell {
+  --fs-label: 8px; --fs-value: 10px; --fs-zh: 10px;
+  --colw: 96px;
+  --pbw: min(300px, calc((100dvh - 230px) / 2), calc(100vw - 168px));
+  width: fit-content; max-width: 100%; display: grid; gap: 12px;
 }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.actions { display: flex; align-items: center; gap: 8px; }
+
+h1 { margin: 0; min-width: 0; font: 400 clamp(9px, 3vw, 22px) / 1.4 var(--font-pixel); letter-spacing: .04em; color: var(--yellow); text-shadow: -2px 0 #3a1608, 2px 0 #3a1608, 0 -2px #3a1608, 0 2px #3a1608, -2px -2px #3a1608, 2px -2px #3a1608, -2px 2px #3a1608, 2px 2px #3a1608, 3px 4px 0 #000; }
+h1 span { font-family: var(--font-zh); font-size: .9em; letter-spacing: .02em; color: #ffc23a; }
+
+/* The stone frame around everything playable. Overlays cover the whole frame. */
+.boards {
+  position: relative; display: grid; align-content: start;
+  grid-template-columns: var(--pbw) var(--colw); grid-template-rows: auto auto 1fr; column-gap: 16px; row-gap: 10px;
+  padding: 14px;
+  background-color: var(--stone-fallback); background-image: var(--stone, none); background-size: 256px 256px; image-rendering: pixelated;
+  box-shadow: inset 0 0 0 2px #e0b06a, inset 0 0 0 4px var(--brown-dk), inset 0 0 0 6px #7a4a28, 0 0 0 2px #000, 0 12px 28px rgba(0, 0, 0, .65);
+}
+.side, .board-row { display: contents; }
+.side-cpu { display: none; }
+.side-player { --bw: var(--pbw); --nextw: max(56px, calc(var(--bw) * .36)); }
+.side-cpu { --bw: var(--cbw, 0px); --nextw: max(56px, calc(var(--bw) * .36)); }
+
+.play-area { position: relative; aspect-ratio: 1 / 2; width: var(--bw); background: #000; align-self: start; box-shadow: 0 0 0 3px #000, 0 0 0 5px var(--gold), 0 0 0 7px #2a1109; }
+canvas#board, canvas#cpu-board { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+canvas#board { touch-action: none; }
+
+/* Endless: board on the left; NEXT, SCORE, HI-SCORE, CHAIN in the right column. */
+.side-player .play-area { grid-column: 1; grid-row: 1 / -1; }
+.side-player .next-col { grid-column: 2; grid-row: 1; justify-self: center; }
+.hud { grid-column: 2; grid-row: 2; display: grid; gap: 10px; align-content: start; margin-top: 4px; }
+
+/* NEXT slot: black upright slot with a thin gold-brown edge. */
+.next-col { width: var(--nextw); padding: 6px 4px 4px; display: grid; justify-items: center; gap: 4px; align-self: start; background: #000; border: 2px solid var(--gold); box-shadow: 0 0 0 2px var(--brown-dk), inset 0 0 0 2px #2a1109; }
+.next-label { font: 400 var(--fs-label) / 1 var(--font-pixel); letter-spacing: .08em; color: var(--yellow); }
+.next-col canvas { width: 100%; aspect-ratio: 1.75 / 2.5; display: block; image-rendering: pixelated; }
+
+/* Chamfered black panels with a gold-brown rim: HUD and the battle side heads. */
+.hud > div, .side-head {
+  --cut: 10px;
+  position: relative; isolation: isolate; padding: 8px 10px 8px; min-width: 0;
+  background: linear-gradient(135deg, var(--gold-hi), #8a5a2a 60%, #5a3416);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  display: grid; gap: 6px; text-align: right;
+}
+.hud > div::before, .side-head::before {
+  content: ''; position: absolute; inset: 2px; z-index: -1; background: #000;
+  clip-path: polygon(calc(var(--cut) - 2px) 0, 100% 0, 100% calc(100% - var(--cut) + 2px), calc(100% - var(--cut) + 2px) 100%, 0 100%, 0 calc(var(--cut) - 2px));
+}
+.hud-label { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; text-align: left; }
+.hud-label b { font: 400 var(--fs-label) / 1.2 var(--font-pixel); color: var(--yellow); letter-spacing: .04em; white-space: nowrap; }
+.hud-label i { font: normal 400 var(--fs-zh) / 1.2 var(--font-zh); color: #c9a05a; white-space: nowrap; }
+.hud strong { font: 400 var(--fs-value) / 1.2 var(--font-pixel); color: #ffe27a; text-shadow: 2px 2px 0 #5a2a10; white-space: nowrap; overflow: hidden; }
+.hud-chain strong { color: #ffb02e; }
+
+/* Battle side heads (name, score, pending garbage) reuse the panel look. Hidden in endless mode. */
+.side-head { display: none; }
+.side-name { font: 400 var(--fs-zh) / 1.2 var(--font-zh); color: #c9a05a; text-align: left; }
+.side-score { font: 400 var(--fs-value) / 1.2 var(--font-pixel); color: #ffe27a; text-shadow: 2px 2px 0 #5a2a10; white-space: nowrap; }
+.garbage-badge { justify-self: stretch; padding: 3px 4px; text-align: center; background: #9c2410; color: #fff0a0; font: 400 var(--fs-zh) / 1.2 var(--font-zh); border: 2px solid var(--yellow); white-space: nowrap; }
+.garbage-badge[hidden] { display: none; }
+
+/* ---- buttons: dark pixel bevel, gold-brown edge, press = shift down ---- */
+.topbar button, .controls button, .overlay button {
+  position: relative; border: 2px solid transparent; border-radius: 0; color: var(--yellow); font-family: var(--font-pixel); line-height: 1.3;
+  background: linear-gradient(#2c150b, #170a05) padding-box, linear-gradient(#f0c878, #8a5a2a) border-box;
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+  box-shadow: inset 0 2px 0 rgba(255, 216, 130, .22), inset 0 -4px 0 rgba(0, 0, 0, .6);
+  text-shadow: 2px 2px 0 #000;
+}
+.topbar button:hover, .controls button:hover, .overlay button:hover { filter: brightness(1.25); }
+.topbar button:active, .controls button:active, .overlay button:active { transform: translateY(2px); box-shadow: inset 0 3px 0 rgba(0, 0, 0, .6); filter: brightness(.9); }
+.topbar button { padding: .65rem .8rem; font-size: 10px; white-space: nowrap; }
+@media (max-width: 380px) { .topbar button { padding: .55rem .55rem; font-size: 9px; } }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: none; }
+
+.controls { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.controls button { min-height: 52px; font-size: 1.35rem; touch-action: none; }
+
+/* ---- overlays ---- */
+.overlay { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; text-align: center; padding: 16px; background: rgba(0, 0, 0, .88); color: #f1d9a0; font-family: var(--font-zh); box-shadow: inset 0 0 0 2px var(--gold); }
+.overlay[hidden] { display: none; }
+.overlay h2 { margin: 0 0 .8rem; font: 400 clamp(14px, 4.4vw, 22px) / 1.5 var(--font-pixel); color: var(--yellow); text-shadow: 2px 2px 0 #5a2a10; }
+.overlay p { margin: 0 0 1rem; font-size: .95rem; }
+.overlay #final-score { font: 400 11px / 1.6 var(--font-pixel); color: #ffe27a; }
+.overlay .choices { display: grid; gap: 12px; justify-items: center; }
+.overlay .choices button { min-width: 10em; padding: .8rem 1.1rem; font-size: 12px; }
+
+/* ---- chain pop ---- */
+.chain-pop { position: absolute; left: 50%; top: 38%; transform: translate(-50%, 0); pointer-events: none; z-index: 3; opacity: 0; white-space: nowrap; font: 400 clamp(10px, calc(var(--bw) * .075), 22px) / 1.3 var(--font-pixel); color: #ffb21f; text-shadow: -2px 0 #3a1608, 2px 0 #3a1608, 0 -2px #3a1608, 0 2px #3a1608, 3px 3px 0 #000; }
+.chain-pop.show { animation: chain-pop-rise .6s steps(8, end); }
+@keyframes chain-pop-rise { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.7); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.15); } 60% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -30px) scale(1); } }
+.game-shell.paused .chain-pop { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .chain-pop.show { animation: chain-pop-fade .6s linear; } }
 @keyframes chain-pop-fade { from { opacity: 1; } to { opacity: 0; } }
 
-.game-shell.paused .chain-pop { animation-play-state: paused; }
+/* On the narrow right column the Chinese sub-labels are kept for screen readers only. */
+.hud-label i { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Mode hooks: the CPU side and its labels exist only in battle mode. */
-.side-head { display: none; }
-.side-cpu { display: none; }
-.game-shell[data-mode="battle"] .side-cpu { display: grid; order: 1; }
+/* ---- battle, phone portrait: CPU board (small) above the player board, each with its NEXT and score panel at its right ---- */
+.game-shell[data-mode="battle"] { --pbw: min(300px, calc((100dvh - 214px) / 3.1), calc(100vw - 168px)); --cbw: calc(var(--pbw) * .55); }
+.game-shell[data-mode="battle"] .boards { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.game-shell[data-mode="battle"] .side { display: grid; grid-template-columns: var(--bw) var(--colw); grid-template-rows: auto auto 1fr; column-gap: 16px; row-gap: 8px; align-content: start; }
+.game-shell[data-mode="battle"] .side-cpu { order: 1; }
 .game-shell[data-mode="battle"] .side-player { order: 2; }
-.game-shell[data-mode="battle"] .side-head { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; padding: 0 4px; font-weight: 800; font-size: .85rem; color: var(--ink); }
-.game-shell[data-mode="battle"] .side-score { font-size: 1rem; color: #2b1f5c; }
+.game-shell[data-mode="battle"] .side .play-area { grid-column: 1; grid-row: 1 / -1; }
+.game-shell[data-mode="battle"] .side .next-col { grid-column: 2; grid-row: 1; justify-self: center; }
+.game-shell[data-mode="battle"] .side-head { display: grid; grid-column: 2; grid-row: 2; }
 .game-shell[data-mode="battle"] .hud { display: none; }
-.garbage-badge { margin-left: auto; padding: 1px 8px; border-radius: 999px; border: 2px solid var(--ink); background: #fff8b5; color: var(--ink); font-size: .75rem; font-weight: 900; white-space: nowrap; }
-.garbage-badge[hidden] { display: none; }
-.game-shell[data-mode="battle"] { --pbw: min(300px, calc((100dvh - 232px) / 3.1), calc((100vw - 32px) / 1.35)); --cbw: calc(var(--pbw) * .55); }
-.game-shell[data-mode="battle"] .side-player .board-row { --bw: var(--pbw); }
-.game-shell[data-mode="battle"] .side-cpu .board-row { --bw: var(--cbw); }
 .game-shell[data-mode="battle"] .controls button { min-height: 48px; }
+
+/* ---- desktop ---- */
 @media (min-width: 720px) {
-  .game-shell[data-mode="battle"] { width: min(980px, 100%); grid-template-columns: 1fr; --pbw: min(360px, calc((100dvh - 190px) / 2), calc((100vw - 80px) / 2.35)); --cbw: calc(var(--pbw) * .8); }
-  .game-shell[data-mode="battle"] .boards { flex-direction: row; justify-content: center; align-items: flex-start; gap: 28px; }
-  .game-shell[data-mode="battle"] .side-player { order: 1; }
-  .game-shell[data-mode="battle"] .side-cpu { order: 2; }
-  .game-shell[data-mode="battle"] .controls { grid-column: 1; grid-row: 3; justify-self: center; width: min(520px, 100%); }
+  .game-shell { --fs-label: 10px; --fs-value: 16px; --fs-zh: 12px; --colw: clamp(190px, calc(var(--pbw) * .58), 230px); gap: 16px; --pbw: min(380px, calc((100dvh - 215px) / 2), calc(100vw - 330px)); }
+  .boards { padding: 18px; column-gap: 22px; row-gap: 14px; }
+  .hud { gap: 14px; margin-top: 8px; }
+  .hud > div, .side-head { padding: 10px 14px 10px; gap: 8px; }
+  .hud-label i { position: static; width: auto; height: auto; clip-path: none; overflow: visible; }
+  .controls { justify-self: center; width: min(520px, 100%); }
+  .topbar button { font-size: 13px; padding: .7rem 1rem; }
+  .overlay .choices button { font-size: 14px; }
+
+  /* Battle: player board | centre column (both NEXT slots, both panels) | CPU board. */
+  .game-shell[data-mode="battle"] { --pbw: min(360px, calc((100dvh - 215px) / 2), calc((100vw - 120px) / 2.6)); --cbw: calc(var(--pbw) * .8); --midw: max(170px, calc(var(--pbw) * .8)); }
+  .game-shell[data-mode="battle"] .boards { display: grid; grid-template-columns: var(--pbw) var(--midw) var(--cbw); grid-template-rows: auto auto auto 1fr; column-gap: 16px; row-gap: 12px; }
+  .game-shell[data-mode="battle"] .side { display: contents; }
+  .game-shell[data-mode="battle"] .side-player, .game-shell[data-mode="battle"] .side-cpu { --nextw: calc(var(--midw) * .46); }
+  .game-shell[data-mode="battle"] .side-player .play-area { grid-column: 1; grid-row: 1 / -1; }
+  .game-shell[data-mode="battle"] .side-cpu .play-area { grid-column: 3; grid-row: 1 / -1; }
+  .game-shell[data-mode="battle"] .side-player .next-col { grid-column: 2; grid-row: 1; justify-self: start; }
+  .game-shell[data-mode="battle"] .side-cpu .next-col { grid-column: 2; grid-row: 1; justify-self: end; }
+  .game-shell[data-mode="battle"] .side-player .side-head { grid-column: 2; grid-row: 2; }
+  .game-shell[data-mode="battle"] .side-cpu .side-head { grid-column: 2; grid-row: 3; }
+  .game-shell[data-mode="battle"] .controls button { min-height: 52px; }
 }

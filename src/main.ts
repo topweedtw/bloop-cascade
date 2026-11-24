@@ -1,3 +1,4 @@
+import '@fontsource/press-start-2p/latin-400.css';
 import './style.css';
 import {
   createBattle, hardDrop, isGrounded, lockTick, moveLeft, moveRight, rotateCCW, rotateCW, setSide, softDrop, stepBattleResolve, tick,
@@ -8,12 +9,15 @@ import { CanvasRenderer } from './ui/renderer';
 import type { BoardRenderer, PopAnimation } from './ui/renderer-types';
 import { ThreeRenderer, isWebGLAvailable } from './ui/three-renderer';
 import { loadHighScore, saveHighScore } from './ui/storage';
+import { applyStoneWall } from './ui/stone-wall';
 import { gravityInterval, randomSeed } from './ui/pacing';
 import { garbageLabel, newCpuDriver, resultScores, resultTitle, stepCpu, type CpuDriver, type Mode } from './ui/cpu-driver';
 
 const LOCK_TICK_MS = 33;
 const CPU_STEP_MS = 120;
 const POP_MS = 300;
+
+applyStoneWall();
 
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('Application root is missing.');
@@ -32,13 +36,15 @@ app.innerHTML = `
     <div class="game-shell" data-mode="endless">
       <header class="topbar"><h1>Bloop Cascade <span lang="zh-Hant">啵啵連鎖</span></h1><div class="actions"><button id="pause" type="button">暫停</button><button id="restart" type="button">重新開始</button></div></header>
       <div class="boards">${sideMarkup('cpu', '電腦', 'cpu-board', 'cpu-next-panel')}${sideMarkup('player', '玩家', 'board', 'next-panel')}
+        <section class="hud" aria-label="分數資訊">
+          <div class="hud-score"><span class="hud-label"><b>SCORE</b><i>分數</i></span><strong id="score">0</strong></div>
+          <div class="hud-high"><span class="hud-label"><b>HI-SCORE</b><i>最高分</i></span><strong id="high-score">0</strong></div>
+          <div class="hud-chain"><span class="hud-label"><b>CHAIN</b><i>連鎖</i></span><strong id="chain">0 / 0</strong></div>
+        </section>
         <div class="overlay" id="mode-overlay"><div><h2>準備好了嗎？</h2><p>選擇模式</p><div class="choices"><button type="button" data-mode="endless">無盡模式</button><button type="button" data-mode="battle">對戰電腦</button></div></div></div>
         <div class="overlay" id="pause-overlay" hidden><div><h2>暫停中</h2><div class="choices"><button type="button" data-resume>繼續</button><button type="button" data-menu>返回選單</button></div></div></div>
         <div class="overlay" id="gameover-overlay" hidden><div><h2 id="result-title">遊戲結束</h2><p id="final-score"></p><div class="choices"><button type="button" data-again>再玩一次</button><button type="button" data-menu>返回選單</button></div></div></div>
       </div>
-      <section class="hud" aria-label="分數資訊">
-        <div>分數<strong id="score">0</strong></div><div>最高分<strong id="high-score">0</strong></div><div>連鎖<strong id="chain">0 / 0</strong></div>
-      </section>
       <nav class="controls" aria-label="遊戲操作"><button type="button" data-action="left" aria-label="向左">←</button><button type="button" data-action="ccw" aria-label="逆時針旋轉">↺</button><button type="button" data-action="cw" aria-label="順時針旋轉">↻</button><button type="button" data-action="right" aria-label="向右">→</button><button type="button" data-action="soft" aria-label="加速落下">↓</button><button type="button" data-action="drop" aria-label="直接落下">⤓</button></nav>
     </div>
   </section>`;

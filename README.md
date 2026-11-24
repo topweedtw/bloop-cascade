@@ -9,6 +9,10 @@
 
 Vite + TypeScript。玩家畫面用 three.js（3D），電腦對戰與備援用 2D canvas。單元測試用 vitest。
 
+## 字型授權
+
+像素字型使用 Press Start 2P（`@fontsource/press-start-2p`），授權為 SIL Open Font License 1.1，可商用，build 時以 base64 內嵌進單一 `index.html`。
+
 ## 本機開發
 
 ```bash

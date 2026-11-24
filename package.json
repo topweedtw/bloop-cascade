@@ -16,6 +16,7 @@
     "vitest": "^2.1.5"
   },
   "dependencies": {
+    "@fontsource/press-start-2p": "^5.3.0",
     "@types/three": "^0.170.0",
     "three": "^0.170.0"
   }
