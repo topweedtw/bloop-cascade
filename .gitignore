@@ -40,3 +40,13 @@ temp/
 *.sqlite
 *.sqlite3
 *.db
+
+# archives and backups
+*.tar.gz
+*.tgz
+*.bak
+backup-*/
+backup-*.html
+feed.env
+telemetry.json
+telemetry.cache.json
