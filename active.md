@@ -1,12 +1,10 @@
 # Bloop Cascade（啵啵連鎖）— active.md
-- 維護者 2026-11-23 20:21（台北）同意 Phase 2 上正式站
+- 負責：維護者
 - 正式站：https://bubble.zwlegend.com/（備用 https://puyo-9zw.pages.dev/），Pages 專案 puyo
-- 本次部署：https://04dae9c9.puyo-9zw.pages.dev
-- 技術：Vite + TypeScript + three.js（玩家 3D、對戰電腦 2D）＋ 2D 備援；vitest 221
-- 部署：npm test && npm run build 後 wrangler pages deploy dist --project-name puyo --branch <preview|main> --commit-dirty=true。Account 用 CLOUDFLARE_ACCOUNT_ID，token 用 CLOUDFLARE_API_TOKEN
-- 版控：本地 main，merge commit 60e4aaf（feat/phase-2-cpu-battle）；尚無 GitHub remote，未 push、未 force push
-- 現況：Phase 2 已上正式站（CPU 對戰、垃圾抵銷與預告、鎖定延遲）。用的是 preview 驗收過的同一份 dist，未重建
-- 驗證：正式站、https://puyo-9zw.pages.dev/、部署網址皆 HTTP 200，index.html sha256 皆為 5130230936962737503314bd31eb52b776fb41a82dfac9b733fbb82e7526c84d。正式站桌面／手機煙霧 PASS，console error 0，對戰可開局
-- 截圖：qa/evidence/2026-11-23-phase2-prod-{desktop,mobile}.png
+- 技術：Vite + TypeScript + three.js（玩家 3D、對戰電腦 2D）＋ 2D 備援
+- 部署：`npm test && npm run build` 後，用環境變數 `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN` 執行 wrangler pages deploy dist --project-name puyo。不要把變數值寫進倉庫
+- 版控：本地 main；尚未建立 GitHub remote，未 push
+- 現況：Phase 2 已上正式站（CPU 對戰、垃圾抵銷與預告、鎖定延遲）
+- 驗證：正式站煙霧測試通過；證據見 qa/evidence/2026-11-23-phase2-prod-{desktop,mobile}.png
 - 規則：只沿用玩法規則，不用原作名稱與素材
-- 已知問題：390 寬標題可能與右上按鈕擠到換行（本次不修）；消除「+分數」對比偏低；未在真實手機測效能；沒有音效（Phase 3）
+- 已知問題：窄螢幕標題可能換行；消除分數對比偏低；尚未在真實手機測效能；沒有音效（Phase 3）

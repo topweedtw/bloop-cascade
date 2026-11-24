@@ -1,8 +1,42 @@
+# dependencies and build output
 node_modules/
 dist/
-.wrangler/
-*.log
-.DS_Store
+build/
+out/
+coverage/
+.cache/
+.vite/
+.turbo/
+
+# env and secrets (keep committed examples)
 .env
 .env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+id_rsa
+id_ed25519
+id_ecdsa
+credentials.json
+*-credentials.json
+*-service-account.json
+.dev.vars
+
+# logs and temp
+*.log
 .logs/
+tmp/
+temp/
+*.tmp
+*.swp
+.DS_Store
+
+# wrangler / local data
+.wrangler/
+.mf/
+*.sqlite
+*.sqlite3
+*.db
