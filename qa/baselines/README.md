@@ -28,3 +28,7 @@ Only for an intentional visual change that the maintainer has reviewed and appro
 ## Chrome version and OS affect pixels
 
 These baselines were generated with Google Chrome 156 in headless mode on Linux. A different Chrome version, operating system or font set can change pixels everywhere. If every scene fails after such a change, first confirm it is an environment difference (for example, all scenes differ only in text anti-aliasing). Then the maintainer decides, following the rule file, whether to regenerate the baselines in the new environment.
+
+## Initial baseline status
+
+Initial baseline set (2026-11-29): created together with the first self-correction cycle and submitted for maintainer review in the same pull request. It is not accepted until the maintainer approves that pull request; if review asks for changes, regenerate the baselines in that pull request.

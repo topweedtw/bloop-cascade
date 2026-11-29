@@ -10,7 +10,7 @@
  *       as is (no Chrome, no dist needed). Writes <name>.diff.png, <name>.compare.png
  *       (baseline | actual | diff, 8px magenta gaps), report.json and report.md into <diff>.
  *   Common options: --chrome <path> (default $CHROME_PATH or /usr/bin/google-chrome),
- *                   --scenes a,b (file names without .png, e.g. desktop-menu,mobile-battle).
+ *                   --scenes a,b (file names or scene names, e.g. desktop-menu,battle).
  *   npm scripts: visual:capture, test:visual, visual:update-baselines.
  *
  * Scenes (file name <viewport>-<scene>.png): viewports are desktop (1440x900 @1x) and
@@ -238,6 +238,7 @@ async function capture(opts) {
         await page.waitForFunction(() => !!window.__visual);
         await step(page, 100);
         await SCENE_RUNNERS[t.scene](page);
+        // The game loop advances only via the fake clock (rAF is replaced); this real-time wait only lets Chrome finish layout/paint and does not advance game state.
         await page.evaluate(() => new Promise((r) => setTimeout(r, 50)));
         await page.screenshot({ path: path.join(out, `${t.name}.png`), type: 'png' });
         metrics[t.name] = await page.evaluate(measureLayout);
@@ -295,7 +296,7 @@ async function compare(opts) {
   }
 
   const only = opts.scenes?.split(',').map((s) => s.trim()).filter(Boolean);
-  const names = listScenes(baseDir).filter((n) => !only || only.includes(n));
+  const names = listScenes(baseDir).filter((n) => !only || only.includes(n) || only.includes(n.replace(/^(desktop|mobile)-/, '')));
   if (!names.length) fail(`no baseline PNGs to compare in ${baseDir}`);
 
   const metricsFile = path.join(actualDir, 'metrics.json');

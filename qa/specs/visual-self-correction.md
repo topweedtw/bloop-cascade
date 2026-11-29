@@ -74,3 +74,7 @@ Evidence:
 - `qa/evidence/2026-11-29-restyle-fix-after/`
 - `qa/evidence/2026-11-29-restyle-fix-detect-before-vs-baseline/`
 - `qa/evidence/2026-11-29-restyle-fix-visual-pass-report.md`
+
+## Initial baseline status
+
+Initial baseline set (2026-11-29): created together with the first self-correction cycle and submitted for maintainer review in the same pull request. It is not accepted until the maintainer approves that pull request; if review asks for changes, regenerate the baselines in that pull request.
