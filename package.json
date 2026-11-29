@@ -7,9 +7,15 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "visual:capture": "node scripts/visual.mjs capture",
+    "test:visual": "npm run build && node scripts/visual.mjs compare",
+    "visual:update-baselines": "npm run build && node scripts/visual.mjs capture --out qa/baselines"
   },
   "devDependencies": {
+    "pixelmatch": "^7.2.0",
+    "pngjs": "^7.0.0",
+    "puppeteer-core": "^24.43.1",
     "typescript": "^5.6.3",
     "vite": "^6.0.0",
     "vite-plugin-singlefile": "^2.1.0",
