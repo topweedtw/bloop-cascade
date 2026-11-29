@@ -157,3 +157,25 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
   .game-shell[data-mode="battle"] .side-cpu .side-head { grid-column: 2; grid-row: 3; }
   .game-shell[data-mode="battle"] .controls button { min-height: 52px; }
 }
+
+/* ---- phone portrait (<720px): fill the screen height; header at the top, stone frame stretches, controls at the bottom ---- */
+@media (max-width: 719px) {
+  .game { align-items: start; justify-items: center; }
+  .game-shell {
+    --colw: 88px;
+    /* frame = pbw + colw + column-gap (10) + 2 * padding (10) = pbw + 118px, inside the 2 * 12px page padding */
+    --pbw: min(300px, calc((100dvh - 180px) / 2), calc(100vw - 148px));
+    min-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+    grid-template-rows: auto 1fr auto; gap: 10px;
+  }
+  .boards { padding: 10px; column-gap: 10px; grid-template-rows: auto auto auto; align-content: center; justify-content: center; }
+  .hud > div { padding-left: 8px; padding-right: 8px; }
+  .controls button { min-height: 64px; }
+
+  .game-shell[data-mode="battle"] { --pbw: min(300px, calc((100dvh - 214px) / 3.1), calc(100vw - 148px)); }
+  .game-shell[data-mode="battle"] .boards { align-items: center; justify-content: center; gap: 12px; }
+  /* both sides share the same column widths so the CPU and player boards line up; the group is centred in the frame */
+  .game-shell[data-mode="battle"] .side { grid-template-columns: var(--pbw) var(--colw); column-gap: 10px; }
+  .game-shell[data-mode="battle"] .side .play-area { justify-self: start; }
+  .game-shell[data-mode="battle"] .controls button { min-height: 56px; }
+}
