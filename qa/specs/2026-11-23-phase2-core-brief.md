@@ -1,6 +1,6 @@
 # Phase 2 core implementation brief (step 1 of 2)
 
-You are implementing the **core + tests only** for Bloop Cascade Phase 2 in the project root.
+You are implementing the **core + tests only** for Bloop Cascade Phase 2 in this repository.
 Follow `SPEC-PHASE2.md` exactly. Do not invent extra features.
 Do not implement UI yet (no edits to `src/main.ts`, `src/ui/**`, `src/style.css`, `index.html` except if a type export forces a trivial type fix — prefer keeping UI compiling by extending types in a backward-compatible way).
 Do not deploy, do not git commit unless asked, do not print secrets.
@@ -27,7 +27,7 @@ IP: never use the names Puyo, Puyo Puyo, Sega, Compile, or their terminology in 
 
 ## Verify yourself
 
-Install deps if needed (`npm ci` or `npm install` in the project root), then run `npm test`. Fix failures before you stop. Do not run `vite` dev server on port 5173. You may run `npx tsc --noEmit`.
+Install deps if needed (`npm ci` or `npm install` in this repository), then run `npm test`. Fix failures before you stop. Do not run `vite` dev server on port 5173. You may run `npx tsc --noEmit`.
 
 ## When done
 

@@ -1,8 +1,8 @@
 # Phase2 preview desktop 驗收報告 (2026-11-23T19:23:43+08:00)
-- 環境備註：/tmp/uxreview 不存在，改用 /tmp/blockout-shots/node_modules/puppeteer-core（僅載入，不修改）。
+- 環境備註：預設的 puppeteer-core 暫存目錄不存在，改用另一個暫存目錄裡現有的 puppeteer-core（僅載入，不修改）。
 
 ## 測試方式
-- puppeteer-core 24.43.1，headless new，1440x900 DSF1，指定參數啟動；測試程式 /tmp/puyo-phase2-desktop/qa.mjs（前景執行）。
+- puppeteer-core 24.43.1，headless new，1440x900 DSF1，指定參數啟動；測試程式放在 repo 外的暫存目錄（前景執行）。
 - 所有按鈕皆以 boundingBox 中心 + page.mouse.click 點擊；page.evaluate 僅讀取。
 - 網址：https://58253f2a.puyo-9zw.pages.dev/?seed=7
 
@@ -21,7 +21,7 @@
 - **F9 PASS**：在選單、無盡、暫停、對戰、敗北各畫面的 innerText 中，搜尋 puyo／sega／compile 皆 0 筆；aria-label／title／alt 也無命中。
 
 ## 備註
-- /tmp/uxreview 不存在，改用現有的 puppeteer-core（見上方環境備註），不影響結果。
+- 預設的 puppeteer-core 暫存目錄不存在，改用現有的 puppeteer-core（見上方環境備註），不影響結果。
 - 測試中未發現失敗項目。結束後已 browser.close()，無殘留 chrome。
 
 總判定：PASS

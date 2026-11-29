@@ -27,7 +27,7 @@
   **Fix:** Add browser or jsdom tests for `bindInput`, main control dispatch, animation state transitions, storage update frequency, and responsive renderer sizing.
 
 ---
-## Re-review (kiro-org gpt-5.6-luna) of fix commit d2fb611
+## Re-review of fix commit d2fb611
 - **FIXED — HIGH, `src/main.ts:64-69`, `src/ui/renderer.ts:51-60`:** Pop animations now render a pre-resolution board snapshot, preventing post-gravity blobs from disappearing or overlapping.
 - **NOT FIXED — MEDIUM, `src/main.ts:72-81`, `src/ui/renderer.ts:69-78`:** HUD updates are cached, but preview canvases are still resized and redrawn whenever score, chain, or phase changes rather than only when queue, size, or DPR changes.
 - **FIXED — MEDIUM, `src/ui/input.ts:20-23`:** Repeated keydown events are ignored for hard drop, rotation, pause, and restart while arrow-key repeat remains enabled.
@@ -40,7 +40,7 @@
 Follow-up: preview redraw fixed in 44a2766. UI/DOM tests deferred (known issue).
 
 ---
-## 3D renderer review (kiro-cli gpt-5.6-luna, commits c81ccf4..927605b)
+## 3D renderer review (commits c81ccf4..927605b)
 - **HIGH — `src/main.ts:42-55`, `src/ui/three-renderer.ts:547-564`:** `createRenderer()` catches only board construction. Lazy `NextPanelView` creation can throw outside that fallback and abort startup. **Fix:** construct both WebGL views inside the same guarded path, or fall back to `CanvasRenderer` if the preview context fails.
 - **HIGH — `src/ui/three-renderer.ts:110-117, 290-323, 638-645`:** No application handling exists for `webglcontextlost` or an unrestorable context; the game remains on the WebGL path and can render blank. **Fix:** handle loss/restoration on both canvases and rebuild resources or switch to the 2D renderer.
 - **MEDIUM — `src/main.ts:111-126`, `src/ui/three-renderer.ts:357-365`:** Pop progress uses wall-clock time while paused because `draw()` still runs with advancing `now`. A paused pop can finish visually and resolve immediately on resume. **Fix:** freeze animation time while paused or shift `startedAt` by the pause duration.
@@ -52,7 +52,7 @@ Follow-up: preview redraw fixed in 44a2766. UI/DOM tests deferred (known issue).
 Fixed in next commit: NEXT tray WebGL failure falls back to 2D; webglcontextlost pauses + reload on restore; pop clock frozen while paused; 512px shadow map on coarse pointer. Deferred: ghost/pairCells per-frame allocations, full instance-buffer dirtying, dispose() lifecycle.
 
 ---
-## codex 3D renderer review (kiro-cli gpt-5.6-luna, 62038aa..fa9e990)
+## 3D renderer follow-up review (62038aa..fa9e990)
 - **HIGH — `src/ui/three/board-view.ts:28-36`, `src/main.ts:42-53`**: If Three.js acquires the board’s WebGL context and a later constructor step fails, the partial renderer is not disposed, and `CanvasRenderer` cannot acquire 2D from the same canvas. **Fix:** wrap the entire initialization in cleanup logic, or replace the canvas before constructing the 2D fallback.
 - **MEDIUM — `src/main.ts:126,143-145`, `src/style.css:41-42`**: Rendering continues while paused, so pop progress, camera shake, particles, and `.chain-pop` advance with live time. Resume shifts the JS timestamp backward, but the CSS animation and particle clock do not rewind. **Fix:** freeze rendering/animation clocks while paused and explicitly pause/resume the chain-text animation and particle clock.
 - **MEDIUM — `src/ui/three/particles.ts:33-55`**: `material.opacity` is never reset in `burst()`. After the first particle effect reaches zero opacity, later bursts remain invisible. **Fix:** set `this.material.opacity = 1` at burst start, and base particle time on the current animation timestamp.
@@ -61,4 +61,4 @@ Fixed in next commit: NEXT tray WebGL failure falls back to 2D; webglcontextlost
 - **LOW — `src/ui/renderer.ts:50,129,235-236`**: The 2D fallback allocates a `Set`, mapped strings, a direction array, and center-point objects on every frame. **Fix:** use a reusable numeric pop mask, static direction constants, and scratch coordinates.
 - **LOW — `src/main.ts:90-91`**: `updateHud()` runs every frame and creates a template string plus `JSON.stringify(state.nextQueue)` even when the HUD is unchanged. **Fix:** update the HUD only after state changes or cache the queue key separately.
 
-Fixed by codex gpt-6.1-sol (step 3): items 1-5 + HUD per-frame strings. Deferred: 2D fallback per-frame allocations (LOW).
+Fixed in step 3: items 1-5 + HUD per-frame strings. Deferred: 2D fallback per-frame allocations (LOW).

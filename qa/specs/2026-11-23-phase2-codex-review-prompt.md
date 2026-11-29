@@ -1,5 +1,5 @@
-You are doing an independent cross-review of Bloop Cascade Phase 2 in the project root.
-The code was written by a Claude model (kiro-org claude-sonnet-5.5). You are a different model family (GPT/codex).
+You are doing an independent cross-review of Bloop Cascade Phase 2 in this repository.
+The code was written by an AI coding agent from one model family. You are a reviewer from a different model family.
 
 Read SPEC-PHASE2.md as the locked scope. Also skim:
 - src/core/types.ts, engine.ts, garbage.ts, battle.ts, ai.ts

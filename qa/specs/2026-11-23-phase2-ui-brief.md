@@ -1,6 +1,6 @@
 # Phase 2 UI implementation brief (step 2 of 2)
 
-Implement the UI for Bloop Cascade Phase 2 in the project root according to
+Implement the UI for Bloop Cascade Phase 2 in this repository according to
 `SPEC-PHASE2.md` section 5, and the core APIs that already exist.
 
 Core + 213 tests are already done and passing. Do **not** rewrite core unless a small
@@ -86,7 +86,7 @@ Add focused UI/unit tests where logic can be tested without a browser if you ext
 pure helpers (optional). Do not add a heavy Playwright suite. Existing tests must stay green.
 
 ## Verify yourself
-Run `npm test` and `npm run build` in the project root and fix failures.
+Run `npm test` and `npm run build` in this repository and fix failures.
 Do not start `vite` on port 5173. You may use another preview port only if needed
 for your own check, and you must stop it before exiting.
 
