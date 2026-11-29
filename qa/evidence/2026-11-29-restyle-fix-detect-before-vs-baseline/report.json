@@ -1,0 +1,91 @@
+{
+  "ok": false,
+  "maxDiffRatio": 0,
+  "scenes": [
+    {
+      "scene": "desktop-battle",
+      "diffPixels": 1589,
+      "ratio": 0.0012260802469135803,
+      "pass": false,
+      "reasons": [
+        "diff ratio 0.001226 > 0"
+      ]
+    },
+    {
+      "scene": "desktop-endless",
+      "diffPixels": 0,
+      "ratio": 0,
+      "pass": true,
+      "reasons": []
+    },
+    {
+      "scene": "desktop-menu",
+      "diffPixels": 0,
+      "ratio": 0,
+      "pass": true,
+      "reasons": []
+    },
+    {
+      "scene": "desktop-pop-default",
+      "diffPixels": 0,
+      "ratio": 0,
+      "pass": true,
+      "reasons": []
+    },
+    {
+      "scene": "desktop-pop-reduced",
+      "diffPixels": 9850,
+      "ratio": 0.007600308641975309,
+      "pass": false,
+      "reasons": [
+        "diff ratio 0.007600 > 0"
+      ]
+    },
+    {
+      "scene": "mobile-battle",
+      "diffPixels": 553856,
+      "ratio": 0.4206586462510633,
+      "pass": false,
+      "reasons": [
+        "diff ratio 0.420659 > 0"
+      ]
+    },
+    {
+      "scene": "mobile-endless",
+      "diffPixels": 581559,
+      "ratio": 0.44169932555596064,
+      "pass": false,
+      "reasons": [
+        "diff ratio 0.441699 > 0"
+      ]
+    },
+    {
+      "scene": "mobile-menu",
+      "diffPixels": 87382,
+      "ratio": 0.06636742009964759,
+      "pass": false,
+      "reasons": [
+        "diff ratio 0.066367 > 0"
+      ]
+    },
+    {
+      "scene": "mobile-pop-default",
+      "diffPixels": 699719,
+      "ratio": 0.5314429152995503,
+      "pass": false,
+      "reasons": [
+        "diff ratio 0.531443 > 0"
+      ]
+    },
+    {
+      "scene": "mobile-pop-reduced",
+      "diffPixels": 703532,
+      "ratio": 0.534338923319966,
+      "pass": false,
+      "reasons": [
+        "diff ratio 0.534339 > 0"
+      ]
+    }
+  ],
+  "captureFailures": []
+}
