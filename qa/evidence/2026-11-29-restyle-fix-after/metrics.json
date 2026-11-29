@@ -1,0 +1,102 @@
+{
+  "desktop-menu": {
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "controlsTop": 822.125,
+    "controlsBottom": 874.125,
+    "controlsMinButtonHeight": 52,
+    "boardTop": 103.125,
+    "boardBottom": 788.125
+  },
+  "mobile-menu": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "controlsTop": 768,
+    "controlsBottom": 832,
+    "controlsMinButtonHeight": 64,
+    "boardTop": 166.890625,
+    "boardBottom": 650.890625
+  },
+  "desktop-endless": {
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "controlsTop": 822.125,
+    "controlsBottom": 874.125,
+    "controlsMinButtonHeight": 52,
+    "boardTop": 103.125,
+    "boardBottom": 788.125
+  },
+  "mobile-endless": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "controlsTop": 768,
+    "controlsBottom": 832,
+    "controlsMinButtonHeight": 64,
+    "boardTop": 166.890625,
+    "boardBottom": 650.890625
+  },
+  "desktop-battle": {
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "controlsTop": 822.125,
+    "controlsBottom": 874.125,
+    "controlsMinButtonHeight": 52,
+    "boardTop": 103.125,
+    "boardBottom": 788.125
+  },
+  "mobile-battle": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "controlsTop": 776,
+    "controlsBottom": 832,
+    "controlsMinButtonHeight": 56,
+    "boardTop": 327.4375,
+    "boardBottom": 733.875
+  },
+  "desktop-pop-default": {
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "controlsTop": 822.125,
+    "controlsBottom": 874.125,
+    "controlsMinButtonHeight": 52,
+    "boardTop": 103.125,
+    "boardBottom": 788.125
+  },
+  "mobile-pop-default": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "controlsTop": 768,
+    "controlsBottom": 832,
+    "controlsMinButtonHeight": 64,
+    "boardTop": 166.890625,
+    "boardBottom": 650.890625
+  },
+  "desktop-pop-reduced": {
+    "scrollWidth": 1440,
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "controlsTop": 822.125,
+    "controlsBottom": 874.125,
+    "controlsMinButtonHeight": 52,
+    "boardTop": 103.125,
+    "boardBottom": 788.125
+  },
+  "mobile-pop-reduced": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "controlsTop": 768,
+    "controlsBottom": 832,
+    "controlsMinButtonHeight": 64,
+    "boardTop": 166.890625,
+    "boardBottom": 650.890625
+  }
+}

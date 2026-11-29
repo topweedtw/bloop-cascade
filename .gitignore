@@ -56,3 +56,6 @@ active.md
 
 # internal reference images (not committed)
 design/reference/
+
+# visual regression output
+qa/visual-diff/

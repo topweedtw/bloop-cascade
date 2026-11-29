@@ -8,6 +8,10 @@
 
 Vite + TypeScript。玩家畫面用 three.js（3D），電腦對戰與備援用 2D canvas。單元測試用 vitest。
 
+## 字型授權
+
+像素字型使用 Press Start 2P（`@fontsource/press-start-2p`），授權為 SIL Open Font License 1.1，可商用，build 時以 base64 內嵌進單一 `index.html`。
+
 ## 本機開發
 
 ```bash
@@ -35,7 +39,8 @@ Preview 部署把 `--branch` 改成預覽分支即可。
 - `src/ui/`：畫面與操作
 - `SPEC.md`、`SPEC-PHASE2.md`：規格
 - `qa/evidence/`：驗收截圖與報告
+- `design/`：視覺改版方案
 
 ## 授權
 
-程式碼以 MIT 授權釋出，見 [LICENSE](LICENSE)。
+程式碼以 MIT 授權釋出，見 [LICENSE](LICENSE)。像素字型 Press Start 2P 依 SIL Open Font License 1.1 授權（見上方「字型授權」）。
