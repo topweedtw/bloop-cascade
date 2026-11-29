@@ -157,7 +157,7 @@ export function jewelPixels(colorIndex: number): Uint8Array {
  * Garbage brick palette slots:
  * 0 transparent, 1 outline, 2 base, 3 base (mottled), 4 crack, 5 crack edge, 6 dark red speck, 7 bright red speck.
  */
-export const GARBAGE_PALETTE: readonly string[] = ['', '#000000', '#1a100e', '#2b1b16', '#050202', '#5b4438', '#8a1016', '#ff3030'];
+export const GARBAGE_PALETTE: readonly string[] = ['', '#000000', '#1a100e', '#2b1b16', '#050202', '#5b4438', '#d0202a', '#ff4040'];
 
 function hash32(a: number, b: number, c: number): number {
   let h = (Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca6b) ^ Math.imul(c | 0, 0xc2b2ae35)) >>> 0;

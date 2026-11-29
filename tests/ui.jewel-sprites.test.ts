@@ -56,6 +56,19 @@ describe('jewel sprite pixel data', () => {
   });
 });
 
+function relLuminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [relLuminance(a), relLuminance(b)].sort((m, n) => n - m);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
 describe('garbage brick pixel data', () => {
   it('is 16x16 with palette indices in range', () => {
     const pixels = garbagePixels(2, 5);
@@ -77,6 +90,20 @@ describe('garbage brick pixel data', () => {
     for (const [x, y] of [[0, 1], [4, 9], [2, 12]] as const) {
       const used = new Set(garbagePixels(x, y));
       for (const slot of [1, 2, 4, 6, 7]) expect(used.has(slot), `cell ${x},${y} slot ${slot}`).toBe(true);
+    }
+  });
+
+  it('keeps red specks readable against the brick body and still red', () => {
+    for (const speck of [6, 7]) {
+      for (const body of [2, 3]) {
+        const ratio = contrast(GARBAGE_PALETTE[speck]!, GARBAGE_PALETTE[body]!);
+        expect(ratio, `slot ${speck} vs slot ${body}`).toBeGreaterThanOrEqual(3.0);
+      }
+      const hex = GARBAGE_PALETTE[speck]!;
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+      expect(r, `slot ${speck} R is max`).toBeGreaterThanOrEqual(Math.max(g, b));
+      expect(r, `slot ${speck} R >= 2G`).toBeGreaterThanOrEqual(2 * g);
+      expect(r, `slot ${speck} R >= 2B`).toBeGreaterThanOrEqual(2 * b);
     }
   });
 });
