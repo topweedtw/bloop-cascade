@@ -16,6 +16,35 @@ const FONT_STACK = '"Press Start 2P", ui-monospace, "Courier New", monospace';
 
 export type { PopAnimation };
 
+export interface PopFrame {
+  /** Jewel size multiplier (1 = full size). */
+  scale: number;
+  /** Draw the jewel as a white flash. */
+  flash: boolean;
+  /** Jewel opacity. */
+  alpha: number;
+  /** Draw the flying star particles. */
+  stars: boolean;
+  /** Chain text rise as a fraction of the full rise (0 = stays in place). */
+  rise: number;
+}
+
+/**
+ * Pure description of one pop-animation frame. With reduced motion there is no flash, shrink,
+ * particles or text movement; the jewel only fades out.
+ */
+export function popFrame(progress: number, reducedMotion: boolean): PopFrame {
+  const p = Math.min(1, Math.max(0, progress));
+  if (reducedMotion) return { scale: 1, flash: false, alpha: 1 - p, stars: false, rise: 0 };
+  return {
+    scale: p < FLASH_PORTION ? 1 : 1 - (p - FLASH_PORTION) / (1 - FLASH_PORTION),
+    flash: p < FLASH_PORTION + 0.15,
+    alpha: 1,
+    stars: true,
+    rise: p,
+  };
+}
+
 /** Small deterministic hash so star scatter is stable for a given cell and star index. */
 function starSeed(x: number, y: number, i: number): number {
   let h = (Math.imul(x + 1, 0x9e3779b1) ^ Math.imul(y + 1, 0x85ebca6b) ^ Math.imul(i + 1, 0xc2b2ae35)) >>> 0;
@@ -37,16 +66,28 @@ export class CanvasRenderer implements BoardRenderer {
   private offsetX = 0;
   private offsetY = 0;
   private dpr = 1;
+  private reducedMotion = false;
+  private reducedMotionQuery: MediaQueryList | null = null;
+  private readonly onReducedMotionChange = (event: MediaQueryListEvent): void => { this.reducedMotion = event.matches; };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Canvas 2D context is unavailable.');
     this.context = context;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      this.reducedMotion = mql.matches;
+      mql.addEventListener('change', this.onReducedMotionChange);
+      this.reducedMotionQuery = mql;
+    }
   }
 
   get element(): HTMLCanvasElement { return this.canvas; }
 
-  dispose(): void {}
+  dispose(): void {
+    this.reducedMotionQuery?.removeEventListener('change', this.onReducedMotionChange);
+    this.reducedMotionQuery = null;
+  }
 
   resize(): void {
     const rect = this.canvas.getBoundingClientRect();
@@ -144,17 +185,16 @@ export class CanvasRenderer implements BoardRenderer {
     const ctx = this.context;
     const progress = Math.min(1, Math.max(0, (now - animation.startedAt) / POP_DURATION_MS));
     const full = this.jewelSize();
-    const flashing = progress < FLASH_PORTION;
-    const shrink = flashing ? 1 : 1 - (progress - FLASH_PORTION) / (1 - FLASH_PORTION);
-    const size = Math.round(full * shrink);
+    const frame = popFrame(progress, this.reducedMotion);
+    const size = Math.round(full * frame.scale);
     for (const cell of animation.cells) {
       if (cell.y < 1 || cell.y > VISIBLE_ROWS) continue;
       const cx = this.offsetX + Math.round((cell.x + 0.5) * this.cell);
       const cy = this.offsetY + Math.round((cell.y - 0.5) * this.cell);
-      if (size >= 2) drawJewel(ctx, cell.color, cx - Math.floor(size / 2), cy - Math.floor(size / 2), size, { flash: progress < FLASH_PORTION + 0.15 });
-      this.drawStars(cell.x, cell.y, cx, cy, progress);
+      if (size >= 2) drawJewel(ctx, cell.color, cx - Math.floor(size / 2), cy - Math.floor(size / 2), size, { flash: frame.flash, alpha: frame.alpha });
+      if (frame.stars) this.drawStars(cell.x, cell.y, cx, cy, progress);
     }
-    if (animation.chain >= 2 || animation.scoreGained > 0) this.drawChainText(animation, progress);
+    if (animation.chain >= 2 || animation.scoreGained > 0) this.drawChainText(animation, progress, frame.rise);
   }
 
   /** A few gold/orange square pixels flying out of a popped jewel. */
@@ -179,9 +219,9 @@ export class CanvasRenderer implements BoardRenderer {
     ctx.restore();
   }
 
-  private drawChainText(animation: PopAnimation, progress: number): void {
+  private drawChainText(animation: PopAnimation, progress: number, riseFraction: number): void {
     const ctx = this.context;
-    const rise = Math.round(progress * this.cell * 0.75);
+    const rise = Math.round(riseFraction * this.cell * 0.75);
     const text = animation.chain >= 2 ? `${animation.chain} 連鎖! +${animation.scoreGained}` : `+${animation.scoreGained}`;
     let fontSize = Math.max(10, Math.round(this.cell * 0.4));
     ctx.save();
