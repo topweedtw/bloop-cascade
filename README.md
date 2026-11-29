@@ -2,7 +2,6 @@
 
 在瀏覽器裡玩的連鎖消去遊戲。只沿用玩法規則，不使用原作名稱、美術或音效。
 
-- 負責：維護者
 - 正式網址：https://bubble.zwlegend.com/
 
 ## 技術
@@ -40,4 +39,8 @@ Preview 部署把 `--branch` 改成預覽分支即可。
 - `src/ui/`：畫面與操作
 - `SPEC.md`、`SPEC-PHASE2.md`：規格
 - `qa/evidence/`：驗收截圖與報告
-- `active.md`：目前狀態
+- `design/`：視覺改版方案
+
+## 授權
+
+程式碼以 MIT 授權釋出，見 [LICENSE](LICENSE)。像素字型 Press Start 2P 依 SIL Open Font License 1.1 授權（見上方「字型授權」）。

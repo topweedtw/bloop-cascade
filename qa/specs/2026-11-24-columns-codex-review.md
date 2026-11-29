@@ -1,8 +1,8 @@
 ## 發現
 
-- **MAJOR — 預設 renderer 選擇改變。** [main.ts](src/main.ts:71) 現在只有網址含 `?renderer=3d` 才會選用 `ThreeRenderer`；原本在 WebGL 可用時會優先選它。這會改變預設渲染路徑及其效能、動畫與 resize 行為，超出純視覺改版範圍。
+- **MAJOR — 預設 renderer 選擇改變。** [main.ts](../../src/main.ts#L71) 現在只有網址含 `?renderer=3d` 才會選用 `ThreeRenderer`；原本在 WebGL 可用時會優先選它。這會改變預設渲染路徑及其效能、動畫與 resize 行為，超出純視覺改版範圍。
 
-- **MINOR — deterministic 測試有循環自我比較。** [tests/ui.jewel-sprites.test.ts](tests/ui.jewel-sprites.test.ts:69) 與 [tests/ui.stone-wall.test.ts](tests/ui.stone-wall.test.ts:20) 將函式結果與同一輸入的另一次結果比較，無法偵測輸出改變或回歸。測試也未覆蓋 renderer 的 pop、ghost、DPR 整數對齊與快取行為。
+- **MINOR — deterministic 測試有循環自我比較。** [tests/ui.jewel-sprites.test.ts](../../tests/ui.jewel-sprites.test.ts#L69) 與 [tests/ui.stone-wall.test.ts](../../tests/ui.stone-wall.test.ts#L20) 將函式結果與同一輸入的另一次結果比較，無法偵測輸出改變或回歸。測試也未覆蓋 renderer 的 pop、ghost、DPR 整數對齊與快取行為。
 
 ## 逐項檢查
 

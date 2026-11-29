@@ -1,8 +1,8 @@
 # Bloop Cascade（啵啵連鎖）— Phase 2 Spec
 
 This document is the locked Phase 2 scope. It comes from the original three-phase plan
-(協調助手 2026-10: "Phase 2: CPU battle mode + garbage blocks"; AI opponent is a simple
-greedy search for single-player vs-CPU) plus the project checkpoint in `active.md`
+(original plan, 2026-10: "Phase 2: CPU battle mode + garbage blocks"; AI opponent is a simple
+greedy search for single-player vs-CPU) plus the project checkpoint notes at the time
 (CPU 對戰、垃圾方塊抵銷與預告、鎖定延遲).
 
 Out of scope (Phase 3 polish): sound effects, leftover UI-test gaps, "+score" contrast,

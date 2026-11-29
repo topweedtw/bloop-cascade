@@ -1,4 +1,4 @@
-你在專案根目錄（Vite + TypeScript 瀏覽器連鎖消去遊戲，分支 feat/columns-restyle）。先讀 design/2026-11-24-columns-restyle-plan.md 的「視覺規格」第 1、2、3、9 點，並讀 src/ui/renderer.ts、src/ui/renderer-types.ts、src/main.ts 的 createRenderer。
+你在本 repo（Vite + TypeScript 瀏覽器連鎖消去遊戲，分支 feat/columns-restyle）。先讀 design/2026-11-24-columns-restyle-plan.md 的「視覺規格」第 1、2、3、9 點，並讀 src/ui/renderer.ts、src/ui/renderer-types.ts、src/main.ts 的 createRenderer。
 
 本步驟（步驟 A）只做盤面繪製：
 1. 新增 src/ui/jewel-sprites.ts：純程式產生 16x16 像素寶石圖（例如用字元格陣列描述形狀，再依調色盤上色：外框深色、主色、亮面、暗面、切面線、白色高光點）。匯出：

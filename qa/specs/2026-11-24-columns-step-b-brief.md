@@ -1,4 +1,4 @@
-你在專案根目錄（Vite + TypeScript，分支 feat/columns-restyle）。步驟 A 已完成：src/ui/jewel-sprites.ts 與 src/ui/renderer.ts 已改成像素寶石、黑底格線盤面。先讀 design/2026-11-24-columns-restyle-plan.md 全文（特別是「視覺規格」4–8 點與「排版」），再讀 src/style.css、src/main.ts（app.innerHTML 那段與 sideMarkup）、index.html。
+你在本 repo（Vite + TypeScript，分支 feat/columns-restyle）。步驟 A 已完成：src/ui/jewel-sprites.ts 與 src/ui/renderer.ts 已改成像素寶石、黑底格線盤面。先讀 design/2026-11-24-columns-restyle-plan.md 全文（特別是「視覺規格」4–8 點與「排版」），再讀 src/style.css、src/main.ts（app.innerHTML 那段與 sideMarkup）、index.html。
 
 本步驟（步驟 B）做外框、面板、字型與排版：
 1. 字型：`npm i @fontsource/press-start-2p`（SIL OFL 1.1），在 main.ts 或 style.css 匯入 400 權重 latin 子集。英數字用 'Press Start 2P'，中文 fallback 系統字型。README 加一行字型授權說明。確認 vite-plugin-singlefile build 後字型有被內嵌（dist 只有單一 index.html 也可以）。
@@ -16,7 +16,7 @@
    - 桌機 ≥720px 無盡模式：盤面在左，右側欄由上到下為 NEXT、SCORE、HI-SCORE、CHAIN 面板（可把 next-col 用 CSS 或少量 DOM 搬移放到右欄上方）。
    - 桌機對戰模式：玩家盤 | 中央欄（雙方 NEXT 與分數/垃圾預告面板）| 電腦盤，接近參考圖。可以調整 sideMarkup 的 DOM 結構，但所有 id、aria-label、data-* 必須保留且唯一，main.ts 的遊戲流程與事件不改。
    - 手機 390x844：直式，盤面寬度維持可玩、不可橫向捲動、操作鍵完整可見；對戰模式兩盤都能看到（電腦盤可縮小）。
-5. 自我視覺檢查：用 `timeout 120 npx vite build` 後，以 `timeout 60 npx vite preview --port 4179 --strictPort` 背景啟動（不要用 5173），再用 /tmp/uxreview 內的 puppeteer-core（createRequire('/tmp/uxreview/')('puppeteer-core')，executablePath /usr/bin/google-chrome，headless 'new'，args ['--no-sandbox','--hide-scrollbars']）在 1440x900 與 390x844 各截選單、無盡、對戰畫面到 /tmp/puyo-columns/kiro-check/，自己看圖調整到正確，最後關掉 preview 與 chrome（只關自己開的程序）。
+5. 自我視覺檢查：用 `timeout 120 npx vite build` 後，以 `timeout 60 npx vite preview --port 4179 --strictPort` 背景啟動（不要用 5173），再用暫存目錄內的 puppeteer-core（以 createRequire 載入，executablePath 指向系統 Google Chrome，headless 'new'，args ['--no-sandbox','--hide-scrollbars']）在 1440x900 與 390x844 各截選單、無盡、對戰畫面到 repo 外的暫存目錄，自己看圖調整到正確，最後關掉 preview 與 chrome（只關自己開的程序）。
 硬性限制：
 - 不能修改 src/core/** 與既有測試檔；不改遊戲規則、計時、計分、輸入邏輯。
 - 不使用外部圖片、原作素材或商標；畫面文字不得出現原作名稱或公司名。

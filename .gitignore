@@ -50,3 +50,9 @@ backup-*.html
 feed.env
 telemetry.json
 telemetry.cache.json
+
+# local working checkpoint (not committed)
+active.md
+
+# internal reference images (not committed)
+design/reference/

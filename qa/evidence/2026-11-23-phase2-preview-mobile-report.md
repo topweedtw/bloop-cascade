@@ -1,6 +1,6 @@
 # Phase2 preview 手機直式驗收報告 (2026-11-23T19:27:14+08:00)
 - URL: https://58253f2a.puyo-9zw.pages.dev/?seed=7 (Cloudflare Pages preview)
-- 環境備註: /tmp/uxreview 不存在；改用唯讀載入 /tmp/blockout-shots/node_modules/puppeteer-core（未修改該目錄）。
+- 環境備註: 預設的 puppeteer-core 暫存目錄不存在；改用唯讀載入另一個暫存目錄裡的 puppeteer-core（未修改該目錄）。
 
 ## 執行 2026-11-23T11:29:14.436Z (chrome pid 211252)
 
@@ -85,10 +85,10 @@
 - f8-vs-after-20s: 20 秒後電腦分數為 1520（開始時 0），電腦棋盤持續變化。
 
 ## 備註
-- 環境: /tmp/uxreview 不存在，改用 /tmp/blockout-shots 內的 puppeteer-core 24.43.1（唯讀載入）搭配 /usr/bin/google-chrome。
+- 環境: 預設的 puppeteer-core 暫存目錄不存在，改用另一個暫存目錄內的 puppeteer-core 24.43.1（唯讀載入）搭配系統 Google Chrome。
 - 所有按鈕皆以 boundingBox 中心 + page.mouse.click 操作；page.evaluate 僅用於讀取。未修改專案原始碼，未部署、未 commit。
 - F5/F8 的像素分析為輔助指標（canvas 截圖 hash 與飽和色像素數），最終判定同時參考上述截圖目視。
-- 測試程式: /tmp/puyo-phase2-mobile/test.mjs, analyze.py。
+- 測試程式: 放在 repo 外的暫存目錄（test.mjs、analyze.py）。
 
 ## 結果彙整
 F1 PASS / F2 PASS / F3 PASS / F4 PASS / F5 PASS / F6 PASS / F7 PASS / F8 PASS / F9 PASS
