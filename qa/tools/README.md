@@ -29,10 +29,16 @@ node qa/tools/measure-overlay.mjs --chrome /usr/bin/google-chrome --out qa/visua
 
 `--out` 是 JSON 檔案路徑，預設 `qa/visual-diff/overlay-metrics.json`；`--shots` 為可選的截圖目錄。工具自行尋找可用 port、啟動 dist 的 Vite preview，結束時關閉 Chrome 與 preview。請在可監聽本機 port 的環境執行。
 
-量測 390×844、375×667（mobile、touch、DPR 2）的無盡／對戰模式，記錄 stick、⤓、↺、↻、玩家／CPU 棋盤、雙方 NEXT、HUD 各塊、side-head、topbar、玩家生成列（棋盤最上兩列）及可見遮罩 rect。JSON 保留未取整的 CSS px、逐項相交 rect、棋盤底覆蓋列數及各項判定；主控台每情境一行繁中摘要，最後總結 PASS／FAIL，成功 exit code 0、判定或執行失敗 1。
+量測 390×844、375×667、375×559（mobile、touch、DPR 2）的無盡／對戰模式，記錄 stick、⤓、↺、↻、玩家／CPU 棋盤、雙方 NEXT、HUD 各塊、side-head、topbar、玩家生成列（棋盤最上兩列）及可見遮罩 rect。JSON 保留未取整的 CSS px、逐項相交 rect、棋盤底覆蓋列數及各項判定；主控台每情境一行繁中摘要，最後總結 PASS／FAIL，成功 exit code 0、判定或執行失敗 1。
 
-通過條件為四個熱區均在 viewport 內、無水平捲動、可見 `.controls button` 最小高至少 44px；熱區與 topbar、生成列、雙方 NEXT、HUD、side-head、CPU 棋盤的相交數為零。玩家棋盤只允許覆蓋底部兩列：只計實際與棋盤相交的熱區，以最深交集頂端至棋盤底的距離除以列高（棋盤高／12）。另外逐情境量測初始選單，以及實際點擊 `#pause` 後的可見 `.overlay`，確認 deck 完全在遮罩 rect 內。390×844 的 `?controls=buttons` 無盡模式須沒有 `.touch-deck`、六鍵列六顆且 nav 非 absolute／fixed。這些是幾何檢查，不取代遮罩互動及真機驗收。
+通過條件為四個熱區均在 viewport 內、無水平捲動、可見 `.controls button` 最小高至少 44px；熱區與 topbar、生成列、雙方 NEXT、HUD、side-head、CPU 棋盤的相交數為零。玩家棋盤只允許覆蓋底部兩列：只計實際與棋盤相交的熱區，以最深交集頂端至棋盤底的距離除以列高（棋盤高／12）。另外逐情境量測選單、暫停與結算：對 stick 與三顆 deck 按鈕中心使用 `elementFromPoint`，確認命中可見遮罩內的元素，再實際點擊確認沒有 deck 操作回饋；每種遮罩均要求 `nav.controls.inert === true`，恢復遊玩後須為 false。結算以固定 seed=1、ArrowUp 直落最多 60 次，每次等待 350ms；未取得結算遮罩會明確 FAIL 並記錄原因，不以手動顯示遮罩代替。
+
+每個對戰尺寸另有 `syntheticGarbage` 合成情境：在同一次頁面執行中移除 `#cpu-garbage`／`#player-garbage` 的 hidden、填入 `+6`、量測並還原。記錄雙方垃圾 rect，要求兩者可見，並沿用不可疊零相交、蓋底不超過兩列等判定；這不是自然垃圾事件，也未模擬非零 safe-area。
+
+390×844 的 `?controls=buttons` 無盡模式須沒有 `.touch-deck`、shell 無 `has-deck`、六鍵列六顆、controls 頂不小於棋盤底、按鈕最小高至少 44px、無水平捲動、nav.position 為 static；controls rect 與 before（y=768、h=64）各差不超過 1px。JSON 的分析與 checks 分開保存，不重複儲存同一組判定。這些自動檢查仍不取代真機驗收。
 
 指定 `--shots` 會產生 `390-endless-idle.png`、`390-endless-pressed.png`、`390-battle-idle.png`、`390-battle-pressed.png`。按下圖以 CDP touch 從搖桿中心左拖 30px，另一指按住 ↻，等待約 120ms 後截 viewport 圖並放開；不覆寫基線。
 
-雙指工具保留原有七項，新增第八項「A 拖出搖桿區仍收到移動且保有方向，放開後復位」：三次 B 點按後，保持同一 A 指標，拖到 stick 上緣外 48px，核對該位置仍有 A 的 move、stick 仍有 `data-direction`，放開後屬性消失，用來驗證 `pointer-events: none` deck 上的 pointer capture。
+雙指工具保留原有七項語意，只保留一項「放開後 stick 復位」，另明確驗證拖出與 capture。capture 位置是按下的 zone（`.deck-stick`／`.deck-btn`），不是透明 `.touch-deck`。注入 stick 的 `pointerdown` 監聽取得 A 的瀏覽器 pointerId，使用 Runtime 在按下後、拖出前、拖出後斷言 stick 持有 capture；放開後要求方向屬性消失且 capture 解除。
+
+拖出從中心朝左上到上緣外 48px，並核對同一 A 指標在終點的 move。水平空間足夠時要求 `|dx| > |dy|` 且方向為 `left`；390×844 中心至左邊界空間不足，因此改採 dx=-90、明確斷言上方扇區 `neutral` 及 `--origin-y` 存在。這能避免把殘留的舊方向誤當成成功，但觸控仍有瀏覽器隱式 capture，不能單獨證明顯式 setPointerCapture 呼叫不可省略。

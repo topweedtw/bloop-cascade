@@ -101,6 +101,7 @@ try {
   await page.goto(`${server.resolvedUrls.local[0].replace(/\/$/, '')}/?seed=1&inputlog=1`, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   await evaluate(`document.querySelector('#mode-overlay [data-mode="endless"]').click()`);
+  await evaluate(`document.querySelector('.deck-stick').addEventListener('pointerdown', e => { window.__qaStickPointerId = e.pointerId; }, { capture: true })`);
   const points = await evaluate(`(() => {
     const center = selector => {
       const r = document.querySelector(selector).getBoundingClientRect();
@@ -114,6 +115,10 @@ try {
   const start = performance.now();
   const until = async ms => delay(Math.max(0, start + ms - performance.now()));
   await touch('touchStart', [a]);
+  const idA = await evaluate('window.__qaStickPointerId');
+  if (!Number.isInteger(idA)) throw new Error('未取得 A 的 pointerId');
+  const capture = () => evaluate(`document.querySelector('.deck-stick').hasPointerCapture(${idA}) === true`);
+  const capturedAfterDown = await capture();
   await until(20);
   a.x -= 30;
   await touch('touchMove', [a]);
@@ -133,10 +138,17 @@ try {
     // CDP：touchEnd 不得帶 touchPoints；只放開 B 要送少了 B 的 touchMove。
     await touch('touchMove', [a]);
   }
-  // 沿用 A 的 route，拖到 zone 上緣外 48px，驗證透明容器上的 capture。
+  const capturedBeforeOutside = await capture();
+  // 中心起手若要越過上緣 48px，390×844 的水平空間不足以滿足 |dx| > |dy|。
+  // 可行時走左上主水平扇區；否則明確驗證上方 neutral 與起點 CSS 記錄。
+  const outsideDy = points.a.y - (points.stickTop - 48);
+  const leftRoute = points.a.x - (outsideDy + 1) >= 1;
+  a.x = leftRoute ? points.a.x - (outsideDy + 1) : points.a.x - 90;
   a.y = points.stickTop - 48;
   await touch('touchMove', [a]);
   await evaluate('true');
+  const capturedOutside = await capture();
+  const outsideOriginY = await evaluate(`document.querySelector('.deck-stick').style.getPropertyValue('--origin-y')`);
   const outsideDirection = await evaluate(`document.querySelector('.deck-stick').dataset.direction`);
   await until(520);
   await touch('touchEnd', []);
@@ -144,18 +156,19 @@ try {
   await evaluate('true');
   const downA = events.filter(e => e.type === 'down' && e.target === 'stick');
   const downB = events.filter(e => e.type === 'down' && e.target === 'cw');
-  const idA = downA[0]?.id;
+  const released = await evaluate(`document.querySelector('.deck-stick').dataset.direction === undefined && !document.querySelector('.deck-stick').hasPointerCapture(${idA})`);
   const idsB = new Set(downB.map(e => e.id));
   const near = (v, expected) => Math.abs(v - expected) < 2;
   const movesA = events.filter(e => e.type === 'move' && near(e.y, points.a.y) && e.x < points.a.x - 20);
   const checks = {
-    'A 按下路由為 stick': downA.length === 1 && near(downA[0].x, points.a.x),
+    'A 按下路由為 stick': downA.length === 1 && downA[0].id === idA && near(downA[0].x, points.a.x),
     'B 三次按下目標為 cw': downB.length === 3 && downB.every(e => near(e.x, points.b.x) && near(e.y, points.b.y)),
     '兩指 id 不同': idA !== undefined && idsB.size > 0 && !idsB.has(idA),
     'A move 沒有混成 B': movesA.length >= 7 && movesA.every(e => e.id === idA) && events.filter(e => e.id === idA && e.type === 'down').length === 1,
     'B 按下期間 A 仍路由到 stick 左向': stickDirections.length === 3 && stickDirections.every(d => d === 'left'),
-    'A 拖出搖桿區仍收到移動且保有方向，放開後復位': idA !== undefined && a.y < points.stickTop - 40 && events.some(e => e.type === 'move' && e.id === idA && near(e.x, a.x) && near(e.y, a.y)) && typeof outsideDirection === 'string' && outsideDirection.length > 0 && await evaluate(`document.querySelector('.deck-stick').dataset.direction === undefined`),
-    '放開後 stick 復位': await evaluate(`document.querySelector('.deck-stick').dataset.direction === undefined`),
+    'A 在 zone 按下、拖出前後皆持有 capture': capturedAfterDown && capturedBeforeOutside && capturedOutside,
+    'A 拖出搖桿區收到同座標 move 且方向正確': a.y <= points.stickTop - 40 && a.x < points.a.x && events.some(e => e.type === 'move' && e.id === idA && near(e.x, a.x) && near(e.y, a.y)) && (leftRoute ? Math.abs(a.x - points.a.x) > Math.abs(a.y - points.a.y) && outsideDirection === 'left' : outsideDirection === 'neutral' && outsideOriginY.trim() !== ''),
+    '放開後 stick 復位': released,
     '兩指皆正常放開': events.filter(e => e.type === 'up' && e.id === idA).length === 1 && events.filter(e => e.type === 'up' && idsB.has(e.id)).length === 3 && !events.some(e => e.type === 'cancel'),
   };
   // move/up 的 target 正常為 other；路由在 down 決定，不能用 move.target 判定歸屬。
