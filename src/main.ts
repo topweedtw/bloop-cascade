@@ -5,6 +5,7 @@ import {
   type BattleState, type GameState, type Side,
 } from './core';
 import { bindInput } from './ui/input';
+import { mountTouchDeck } from './ui/touch-deck';
 import { CanvasRenderer } from './ui/renderer';
 import type { BoardRenderer, PopAnimation } from './ui/renderer-types';
 import { ThreeRenderer, isWebGLAvailable } from './ui/three-renderer';
@@ -216,6 +217,7 @@ function updateHud(force = false): void {
 }
 
 function showGameOver(): void {
+  resetDeck();
   gameOverShown = true;
   resultHeading.textContent = resultTitle(mode, battle.winner);
   finalScore.textContent = resultScores(mode, battle.player.score, battle.cpu.score);
@@ -242,6 +244,7 @@ function syncLayout(): void {
 }
 
 function newMatch(): void {
+  resetDeck();
   battle = createBattle({ seed: newSeed() });
   for (const view of Object.values(views)) { view.animation = null; view.lockElapsed = 0; }
   cpuDriver = newCpuDriver();
@@ -277,6 +280,7 @@ function goToMenu(): void {
 
 function togglePause(): void {
   if (!started || isOver()) return;
+  resetDeck();
   paused = !paused;
   setHidden(pauseOverlay, !paused);
   shell.classList.toggle('paused', paused);
@@ -299,9 +303,44 @@ const actions = {
   cellSize: () => board.getBoundingClientRect().width / (document.documentElement.dataset.renderer === 'webgl' ? 6.84 : 6),
 };
 // Input is bound to the player's canvas and the on-screen buttons only; the CPU is watch-only.
-bindInput(board, actions);
+const controls = requireElement<HTMLElement>('nav.controls');
+const buttonRow = [...controls.children];
+const mobileControls = window.matchMedia('(max-width: 719px)');
+const controlParams = new URLSearchParams(location.search);
+let cleanupInput: (() => void) | undefined;
+let cleanupDeck: (() => void) | undefined;
 
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
+function resetDeck(): void {
+  cleanupDeck?.(); // cleanup calls touchReset before removing the deck.
+  cleanupDeck = undefined;
+  if (!controls.classList.contains('has-deck')) return;
+  cleanupDeck = mountTouchDeck(controls, actions, controlParams.get('inputlog') === '1' ? { inputLog: true } : {});
+  const stick = controls.querySelector('.deck-stick');
+  for (const [direction, symbol] of [['left', '←'], ['right', '→'], ['down', '↓']]) {
+    const arrow = document.createElement('span');
+    arrow.className = `deck-arrow deck-arrow-${direction}`;
+    arrow.textContent = symbol ?? '';
+    arrow.setAttribute('aria-hidden', 'true');
+    stick?.append(arrow);
+  }
+}
+
+function syncControls(): void {
+  cleanupDeck?.();
+  cleanupDeck = undefined;
+  cleanupInput?.();
+  const useDeck = mobileControls.matches && controlParams.get('controls') !== 'buttons';
+  controls.replaceChildren(...(useDeck ? [] : buttonRow));
+  controls.classList.toggle('has-deck', useDeck);
+  cleanupInput = bindInput(board, actions, { gestures: !useDeck });
+  resetDeck();
+  for (const side of activeSides()) views[side].renderer.resize();
+  updateHud(true);
+}
+mobileControls.addEventListener('change', syncControls);
+syncControls();
+
+for (const button of buttonRow as HTMLButtonElement[]) {
   const action = button.dataset.action;
   const handler = (): void => {
     if (action === 'left') actions.left();

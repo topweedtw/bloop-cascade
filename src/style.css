@@ -179,3 +179,51 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
   .game-shell[data-mode="battle"] .side .play-area { justify-self: start; }
   .game-shell[data-mode="battle"] .controls button { min-height: 56px; }
 }
+
+@media (max-width: 719px) {
+  .controls.has-deck { --deckh: 144px; display: block; }
+  .touch-deck {
+    height: var(--deckh); display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); gap: 12px;
+    background-color: var(--stone-fallback); background-image: var(--stone, none); background-size: 256px 256px;
+    box-shadow: inset 0 0 0 2px #e0b06a, inset 0 0 0 4px var(--brown-dk), inset 0 0 0 6px #7a4a28, 0 0 0 2px #000;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  .deck-stick { min-width: 0; touch-action: none; isolation: isolate; }
+  .deck-stick::before, .deck-stick::after {
+    content: ''; position: absolute; left: var(--origin-x, 50%); top: var(--origin-y, 50%); transform: translate(-50%, -50%);
+    width: 84px; height: min(84px, calc(var(--deckh) - 8px)); pointer-events: none;
+    clip-path: polygon(24% 0, 76% 0, 100% 24%, 100% 76%, 76% 100%, 24% 100%, 0 76%, 0 24%);
+  }
+  .deck-stick::before { background: var(--gold); opacity: .65; }
+  .deck-stick::after { width: 80px; height: min(80px, calc(var(--deckh) - 12px)); background: #000; }
+  .deck-stick[data-direction]::before { opacity: 1; }
+  .deck-arrow { position: absolute; z-index: 1; color: #876437; pointer-events: none; font-size: 16px; }
+  .deck-arrow-left { left: calc(var(--origin-x, 50%) - 34px); top: calc(var(--origin-y, 50%) - 8px); }
+  .deck-arrow-right { left: calc(var(--origin-x, 50%) + 18px); top: calc(var(--origin-y, 50%) - 8px); }
+  .deck-arrow-down { left: calc(var(--origin-x, 50%) - 8px); top: calc(var(--origin-y, 50%) + 12px); }
+  .deck-stick[data-direction="left"] .deck-arrow-left,
+  .deck-stick[data-direction="right"] .deck-arrow-right,
+  .deck-stick[data-direction="down"] .deck-arrow-down { color: var(--yellow); text-shadow: 0 0 4px var(--gold); }
+  .deck-knob, .deck-trail {
+    position: absolute; z-index: 2; width: 30px; height: 30px; transform: translate(-50%, -50%); pointer-events: none;
+    background: conic-gradient(from 45deg, #8a5a2a, #c8944a, #fff0b0, #f0c878, #8a5a2a);
+    border: 3px solid var(--gold-hi); box-shadow: inset 0 0 0 3px #a16d30;
+    clip-path: polygon(25% 0, 75% 0, 100% 25%, 100% 75%, 75% 100%, 25% 100%, 0 75%, 0 25%);
+  }
+  .deck-trail { z-index: 1; opacity: .3; }
+  .deck-trail + .deck-trail { opacity: .15; }
+  .deck-knob[hidden], .deck-trail[hidden] { display: none; }
+  .deck-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 44px minmax(44px, 1fr); gap: 8px; }
+  .controls.has-deck .deck-btn { min-width: 0; min-height: 44px; height: 100%; padding: 0; }
+  .deck-btn[data-zone="drop"] { grid-column: 1 / -1; }
+  .game-shell[data-mode="battle"] .controls.has-deck { --deckh: 64px; }
+  .game-shell[data-mode="battle"] .touch-deck { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .game-shell[data-mode="battle"] .deck-buttons { grid-template-columns: 44px repeat(2, minmax(0, 1fr)); grid-template-rows: 64px; gap: 4px; }
+  .game-shell[data-mode="battle"] .deck-btn[data-zone="drop"] { grid-column: auto; }
+}
+@media (max-width: 719px) and (max-height: 720px) {
+  .controls.has-deck { --deckh: 96px; }
+}
+@media (max-width: 719px) and (prefers-reduced-motion: reduce) {
+  .deck-trail { display: none; }
+}

@@ -28,6 +28,19 @@ export function mountTouchDeck(
   knob.style.position = 'absolute';
   knob.style.pointerEvents = 'none';
   knob.style.transform = 'translate(-50%, -50%)';
+  const trails = [0, 1].map(() => {
+    const trail = document.createElement('div');
+    trail.className = 'deck-trail';
+    trail.setAttribute('aria-hidden', 'true');
+    trail.hidden = true;
+    stick.append(trail);
+    return trail;
+  });
+  const history: { left: string; top: string }[] = [];
+  const clearTrails = (): void => {
+    history.length = 0;
+    for (const trail of trails) trail.hidden = true;
+  };
   stick.append(knob);
 
   const buttons = document.createElement('div');
@@ -83,7 +96,10 @@ export function mountTouchDeck(
     const ids = [...model.routes.keys()];
     model = touchReset(model);
     clearTimer();
+    clearTrails();
     knob.hidden = true;
+    stick.style.removeProperty('--origin-x');
+    stick.style.removeProperty('--origin-y');
     knob.style.removeProperty('left');
     knob.style.removeProperty('top');
     delete stick.dataset.direction;
@@ -120,9 +136,23 @@ export function mountTouchDeck(
       const rect = stick.getBoundingClientRect();
       knob.style.left = `${model.stick.originX + offset.dx - rect.left - stick.clientLeft + stick.scrollLeft}px`;
       knob.style.top = `${model.stick.originY + offset.dy - rect.top - stick.clientTop + stick.scrollTop}px`;
+      stick.style.setProperty('--origin-x', `${model.stick.originX - rect.left}px`);
+      stick.style.setProperty('--origin-y', `${model.stick.originY - rect.top}px`);
+      if (type === 'move') {
+        for (const [index, trail] of trails.entries()) {
+          const point = history[index];
+          trail.hidden = !point;
+          if (point) { trail.style.left = point.left; trail.style.top = point.top; }
+        }
+        history.unshift({ left: knob.style.left, top: knob.style.top });
+        history.length = Math.min(history.length, 2);
+      }
       knob.hidden = false;
       stick.dataset.direction = model.stick.dir ?? 'neutral';
     } else if (model.stickId === null) {
+      clearTrails();
+      stick.style.removeProperty('--origin-x');
+      stick.style.removeProperty('--origin-y');
       knob.hidden = true;
       delete stick.dataset.direction;
     }
