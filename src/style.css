@@ -199,9 +199,14 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
     width: 84px; height: min(84px, calc(var(--deckh) - 8px)); pointer-events: none;
     clip-path: polygon(24% 0, 76% 0, 100% 24%, 100% 76%, 76% 100%, 24% 100%, 0 76%, 0 24%);
   }
-  .deck-stick::before { background: var(--gold); opacity: .65; }
+  .deck-stick::before { background: var(--gold); }
   .deck-stick::after { width: 80px; height: min(80px, calc(var(--deckh) - 12px)); background: #000; }
-  .deck-stick[data-direction]::before { opacity: 1; }
+  .controls.has-deck .deck-stick::before,
+  .controls.has-deck .deck-stick::after,
+  .controls.has-deck .deck-arrow { opacity: .35; }
+  .controls.has-deck .deck-stick[data-direction]::before,
+  .controls.has-deck .deck-stick[data-direction]::after,
+  .controls.has-deck .deck-stick[data-direction] .deck-arrow { opacity: .9; }
   .deck-arrow { position: absolute; z-index: 1; color: #876437; pointer-events: none; font-size: 16px; }
   .deck-arrow-left { left: calc(var(--origin-x, 50%) - 34px); top: calc(var(--origin-y, 50%) - 8px); }
   .deck-arrow-right { left: calc(var(--origin-x, 50%) + 18px); top: calc(var(--origin-y, 50%) - 8px); }
@@ -219,7 +224,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
   .deck-trail + .deck-trail { opacity: .15; }
   .deck-knob[hidden], .deck-trail[hidden] { display: none; }
   .deck-buttons { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 48px 1fr; gap: 8px; }
-  .controls.has-deck .deck-btn { min-width: 0; min-height: 44px; height: 100%; padding: 0; pointer-events: auto; }
+  .game-shell .controls.has-deck .deck-btn { min-width: 0; min-height: 44px; height: 100%; padding: 0; pointer-events: auto; opacity: .55; }
+  .game-shell .controls.has-deck .deck-btn[data-pressed],
+  .game-shell .controls.has-deck .deck-btn:active { opacity: .9; }
   .deck-btn[data-zone="drop"] { grid-column: 1 / -1; }
   .game-shell[data-mode="battle"] .controls.has-deck {
     --deckh: max(104px, min(clamp(150px, 20dvh, 180px),
@@ -227,6 +234,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
   }
 }
 @media (max-width: 719px) and (prefers-reduced-motion: reduce) {
+  .controls.has-deck .deck-stick:not([data-direction])::before,
+  .controls.has-deck .deck-stick:not([data-direction])::after,
+  .controls.has-deck .deck-stick:not([data-direction]) .deck-arrow,
+  .game-shell .controls.has-deck .deck-btn:not([data-pressed]):not(:active) { opacity: .6; }
   .deck-trail { display: none; }
 }
 
