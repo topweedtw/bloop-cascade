@@ -61,6 +61,8 @@ export function mountTouchDeck(
   deck.append(stick, buttons);
   host.append(deck);
 
+  const captures = new Map<number, Element>();
+  const gestureHost = host.closest('.game-shell') ?? host;
   let model = initialTouchModel();
   let timer: number | undefined;
   let disposed = false;
@@ -104,7 +106,8 @@ export function mountTouchDeck(
     }
   };
   const reset = (): void => {
-    const ids = [...model.routes.keys()];
+    const activeCaptures = [...captures];
+    captures.clear();
     model = touchReset(model);
     syncPressed();
     clearTimer();
@@ -115,8 +118,8 @@ export function mountTouchDeck(
     knob.style.removeProperty('left');
     knob.style.removeProperty('top');
     delete stick.dataset.direction;
-    for (const id of ids) {
-      if (deck.hasPointerCapture(id)) deck.releasePointerCapture(id);
+    for (const [id, element] of activeCaptures) {
+      if (element.hasPointerCapture(id)) element.releasePointerCapture(id);
     }
   };
   const pointer = (event: PointerEvent): void => {
@@ -130,7 +133,13 @@ export function mountTouchDeck(
         const name = zone.getAttribute('data-zone');
         if (name === 'stick' || name === 'cw' || name === 'ccw' || name === 'drop') target = name;
       }
-      deck.setPointerCapture(event.pointerId);
+      const captureEl = zone ?? deck;
+      try {
+        captureEl.setPointerCapture(event.pointerId);
+        captures.set(event.pointerId, captureEl);
+      } catch {
+        // Some browsers reject capture for a pointer that is no longer active.
+      }
     }
     const input: TouchEvt = {
       t: performance.now(), type, id: event.pointerId, x: event.clientX, y: event.clientY, target,
@@ -169,7 +178,11 @@ export function mountTouchDeck(
       knob.hidden = true;
       delete stick.dataset.direction;
     }
-    if (type === 'up' && deck.hasPointerCapture(input.id)) deck.releasePointerCapture(input.id);
+    if (type === 'up') {
+      const captureEl = captures.get(input.id);
+      captures.delete(input.id);
+      if (captureEl?.hasPointerCapture(input.id)) captureEl.releasePointerCapture(input.id);
+    }
     emit(result.intents);
     schedule();
   };
@@ -182,6 +195,7 @@ export function mountTouchDeck(
   const gestureEvents = ['touchstart', 'touchmove', 'gesturestart', 'gesturechange'] as const;
   for (const name of pointerEvents) deck.addEventListener(name, pointer);
   for (const name of gestureEvents) deck.addEventListener(name, prevent, { passive: false });
+  for (const name of ['gesturestart', 'gesturechange']) gestureHost.addEventListener(name, prevent, { passive: false });
   deck.addEventListener('lostpointercapture', lostCapture);
   window.addEventListener('blur', reset);
   window.addEventListener('orientationchange', reset);
@@ -193,6 +207,8 @@ export function mountTouchDeck(
     reset();
     for (const name of pointerEvents) deck.removeEventListener(name, pointer);
     for (const name of gestureEvents) deck.removeEventListener(name, prevent);
+    for (const name of ['gesturestart', 'gesturechange']) gestureHost.removeEventListener(name, prevent);
+    captures.clear();
     deck.removeEventListener('lostpointercapture', lostCapture);
     window.removeEventListener('blur', reset);
     window.removeEventListener('orientationchange', reset);

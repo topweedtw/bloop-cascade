@@ -181,7 +181,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
 }
 
 @media (max-width: 719px) {
-  .game-shell.has-deck { position: relative; grid-template-rows: auto 1fr; }
+  .game-shell.has-deck { position: relative; grid-template-rows: auto 1fr; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .game-shell.has-deck .boards { align-content: start; }
   .game-shell.has-deck[data-mode="battle"] .boards { justify-content: flex-start; }
   nav.controls.has-deck {
@@ -194,6 +194,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
   .deck-stick { min-width: 0; touch-action: none; isolation: isolate; pointer-events: auto; background: rgba(0,0,0,.18); }
+  .controls.has-deck .deck-stick { outline: 1px solid rgba(240,200,120,.22); outline-offset: -1px; }
   .deck-stick::before, .deck-stick::after {
     content: ''; position: absolute; left: var(--origin-x, 50%); top: var(--origin-y, 50%); transform: translate(-50%, -50%);
     width: 84px; height: min(84px, calc(var(--deckh) - 8px)); pointer-events: none;
@@ -208,6 +209,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
   .controls.has-deck .deck-stick[data-direction]::after,
   .controls.has-deck .deck-stick[data-direction] .deck-arrow { opacity: .9; }
   .deck-arrow { position: absolute; z-index: 1; color: #876437; pointer-events: none; font-size: 16px; }
+  .controls.has-deck .deck-stick:not([data-direction]) .deck-arrow { color: var(--gold); }
   .deck-arrow-left { left: calc(var(--origin-x, 50%) - 34px); top: calc(var(--origin-y, 50%) - 8px); }
   .deck-arrow-right { left: calc(var(--origin-x, 50%) + 18px); top: calc(var(--origin-y, 50%) - 8px); }
   .deck-arrow-down { left: calc(var(--origin-x, 50%) - 8px); top: calc(var(--origin-y, 50%) + 12px); }
@@ -230,6 +232,13 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
   .deck-btn[data-zone="drop"] { grid-column: 1 / -1; }
   .game-shell[data-mode="battle"] .controls.has-deck {
     --deckh: max(104px, min(clamp(150px, 20dvh, 180px),
+      calc(var(--pbw) / 3 + 120px - (max(12px, env(safe-area-inset-top)) - 12px) - (max(12px, env(safe-area-inset-bottom)) - 12px))));
+  }
+}
+@media (max-width: 719px) and (max-height: 600px) {
+  nav.controls.has-deck { --deckh: clamp(120px, 26dvh, 220px); }
+  .game-shell[data-mode="battle"] .controls.has-deck {
+    --deckh: max(104px, min(clamp(104px, 20dvh, 180px),
       calc(var(--pbw) / 3 + 120px - (max(12px, env(safe-area-inset-top)) - 12px) - (max(12px, env(safe-area-inset-bottom)) - 12px))));
   }
 }

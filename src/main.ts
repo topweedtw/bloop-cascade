@@ -62,6 +62,7 @@ const shell = requireElement<HTMLElement>('.game-shell');
 const score = requireElement<HTMLElement>('#score');
 const highScore = requireElement<HTMLElement>('#high-score');
 const chain = requireElement<HTMLElement>('#chain');
+const controls = requireElement<HTMLElement>('nav.controls');
 const modeOverlay = requireElement<HTMLElement>('#mode-overlay');
 const pauseOverlay = requireElement<HTMLElement>('#pause-overlay');
 const gameOverOverlay = requireElement<HTMLElement>('#gameover-overlay');
@@ -124,7 +125,13 @@ let animationClock = 0;
 
 const activeSides = (): Side[] => (mode === 'battle' ? ['cpu', 'player'] : ['player']);
 const isOver = (): boolean => (mode === 'battle' ? battle.winner !== null : battle.player.phase === 'gameover');
-const setHidden = (element: HTMLElement, hidden: boolean): void => { element.hidden = hidden; };
+const overlays = [modeOverlay, pauseOverlay, gameOverOverlay];
+const syncControlsInert = (): void => { controls.inert = overlays.some(overlay => !overlay.hidden); };
+const setHidden = (element: HTMLElement, hidden: boolean): void => {
+  element.hidden = hidden;
+  if (overlays.includes(element)) syncControlsInert();
+};
+syncControlsInert();
 
 function act1(action: (game: GameState) => GameState): void {
   const view = views.player;
@@ -303,7 +310,6 @@ const actions = {
   cellSize: () => board.getBoundingClientRect().width / (document.documentElement.dataset.renderer === 'webgl' ? 6.84 : 6),
 };
 // Input is bound to the player's canvas and the on-screen buttons only; the CPU is watch-only.
-const controls = requireElement<HTMLElement>('nav.controls');
 const buttonRow = [...controls.children];
 const mobileControls = window.matchMedia('(max-width: 719px)');
 const controlParams = new URLSearchParams(location.search);
