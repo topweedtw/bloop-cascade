@@ -1,0 +1,121 @@
+{
+  "name": "hold-left-tap-cw",
+  "events": [
+    {
+      "t": 0,
+      "type": "down",
+      "id": 1,
+      "x": 100,
+      "y": 760,
+      "target": "stick",
+      "zoneLeft": 15
+    },
+    {
+      "t": 0,
+      "type": "move",
+      "id": 1,
+      "x": 80,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 100,
+      "type": "down",
+      "id": 2,
+      "x": 337,
+      "y": 786,
+      "target": "cw"
+    },
+    {
+      "t": 130,
+      "type": "up",
+      "id": 2,
+      "x": 337,
+      "y": 786,
+      "target": "cw"
+    },
+    {
+      "t": 200,
+      "type": "down",
+      "id": 2,
+      "x": 337,
+      "y": 786,
+      "target": "cw"
+    },
+    {
+      "t": 230,
+      "type": "up",
+      "id": 2,
+      "x": 337,
+      "y": 786,
+      "target": "cw"
+    },
+    {
+      "t": 300,
+      "type": "down",
+      "id": 2,
+      "x": 337,
+      "y": 786,
+      "target": "cw"
+    },
+    {
+      "t": 330,
+      "type": "up",
+      "id": 2,
+      "x": 337,
+      "y": 786,
+      "target": "cw"
+    },
+    {
+      "t": 500,
+      "type": "up",
+      "id": 1,
+      "x": 80,
+      "y": 760,
+      "target": "stick"
+    }
+  ],
+  "endT": 700,
+  "expect": [
+    {
+      "t": 0,
+      "intent": "left"
+    },
+    {
+      "t": 100,
+      "intent": "rotateCW"
+    },
+    {
+      "t": 170,
+      "intent": "left"
+    },
+    {
+      "t": 200,
+      "intent": "rotateCW"
+    },
+    {
+      "t": 235,
+      "intent": "left"
+    },
+    {
+      "t": 300,
+      "intent": "left"
+    },
+    {
+      "t": 300,
+      "intent": "rotateCW"
+    },
+    {
+      "t": 365,
+      "intent": "left"
+    },
+    {
+      "t": 430,
+      "intent": "left"
+    },
+    {
+      "t": 495,
+      "intent": "left"
+    }
+  ]
+}
