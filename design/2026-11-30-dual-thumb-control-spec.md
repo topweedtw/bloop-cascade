@@ -117,7 +117,7 @@
 - 拖拉跟隨（leash）：手指距原點超過 40px 時，原點沿手指方向被拖著走，維持距離 40px。這樣手指往左拖很遠後要反向，最多回拉 40 + 18 = 58px 就會變成向右，不必回拉整段距離。
 
 ### 3.4 DAS／ARR
-- 與鍵盤對齊：進入方向的當下觸發 1 次（t=0），之後在 t=170ms 觸發第 2 次，再每 65ms 一次（t=235、300、365…）。出處：`input.ts` `setTimeout(…, 170)`、`setInterval(…, 65)`。
+- 與鍵盤對齊：進入方向的當下觸發 1 次（t=0），170ms 後才開始每 65ms 一次，第 2 次在 t=235（之後 300、365…）；170 當下不觸發。出處：`input.ts` `setTimeout(…, 170)`、`setInterval(…, 65)`。
 - 軟降（下）同一組數值，與鍵盤 ArrowDown 相同。
 - 推越滿連移**不**變快：ARR 固定 65ms。理由：與鍵盤一致、可預測的格數、測試簡單。類比式變速列為待決 D3。
 - 補發上限：計時器被延遲（背景分頁、主執行緒卡頓）時，一次最多補發 2 格。依據：`main.ts` `frame()` 把 elapsed 夾在 100ms，ceil(100/65) = 2。
@@ -321,7 +321,7 @@ export function touchReset(m: TouchModel): TouchModel;   // blur / cancel 全部
 - 時間來源：轉接層傳 `event.timeStamp` 或 `performance.now()`；連發由轉接層依 `nextDueAt` 排單一 `setTimeout`，到期呼叫 `advance`。這樣鍵盤保有現在 `setTimeout`/`setInterval` 的精度，不被 rAF 的 16.7ms 量化。
 
 ### 8.3 共用一條路
-- 鍵盤：keydown/keyup → `press`/`release`（←/→/↓），其餘鍵直接發 Intent。行為須與現況逐格相同（第一格立即、170、235、300…），`event.repeat` 規則不變。
+- 鍵盤：keydown/keyup → `press`/`release`（←/→/↓），其餘鍵直接發 Intent。行為須與現況逐格相同（第一格立即、235、300、365…），`event.repeat` 規則不變。
 - 虛擬搖桿：`touchReduce`/`touchAdvance` → Intent。
 - 兩者最後都呼叫 `main.ts` 現有的 `actions.left()` 等，`act1()` 的擋法不變。
 - 鍵盤與搖桿同時按同一方向：各自一條 repeat（等同現況鍵盤 ← 與 → 可同時按著、各自連發）。不做跨來源合併（待決 D9）。
@@ -370,7 +370,7 @@ export function touchReset(m: TouchModel): TouchModel;   // blur / cancel 全部
 
 ### 10.1 vitest（會跟著 `npm test` 在 CI 跑，屬一般單元測試，不是視覺測試）
 - `tests/input-core.test.ts`：
-  - DAS/ARR：`press` 在 t=0 觸發 1 次；`advance` 到 169 為 0、170 為 1、235 為 1、300 為 1；一次跳到 t=1000 只補 2 格（`maxCatchUp`）。
+  - DAS/ARR：`press` 在 t=0 觸發 1 次；`advance` 到 234 為 0、235 為 1、300 為 1、365 為 1；一次跳到 t=1000 只補 2 格（`maxCatchUp`）。
   - 方向切換左→右：舊方向停、新方向 t 當下 1 次並重新計 DAS。
   - 死區：距離 17.9 無方向、18 有方向；已有方向時 12 仍保持、11.9 回中立。
   - 扇區：(−20, 19) 為左、(−19, 20) 為下、(0, −30) 為空檔。
@@ -378,7 +378,7 @@ export function touchReset(m: TouchModel): TouchModel;   // blur / cancel 全部
   - edgeClamp：左區左緣 5px 處按下，原點 x 被夾到左緣 +18。
   - `isFlick`：(48, 100) 否、(49, 239) 是、(49, 240) 否；`isTap`：(11, 11) 是、(12, 0) 否。邊界值與 `input.ts` 現有 `>`／`<` 一致。
 - `tests/touch-replay.test.ts` ＋ `tests/fixtures/touch-traces/*.json`：錄好的多指軌跡重放，餵給 `touchReduce`/`touchAdvance`，比對 Intent 與時間戳。軌跡格式：`{ t, type, id, x, y, target }[]`，另附 `expect: { t, intent }[]`。必備軌跡：
-  1. `hold-left-tap-cw`：id 1 在左區按住向左 500ms；id 2 在 t=100、200、300 點 ↻。預期 left 在 0、170、235、300、365、430、495，rotateCW 在 100、200、300，兩串互不影響。
+  1. `hold-left-tap-cw`：id 1 在左區按住向左 500ms；id 2 在 t=100、200、300 點 ↻。預期 left 在 0、235、300、365、430、495，rotateCW 在 100、200、300，兩串互不影響。
   2. `third-finger-left`：stick 按住時 id 3 按進左區 → ignored；id 1 放開後 id 3 仍 ignored；新 id 4 按下才成為 stick。
   3. `two-fingers-right`：右區兩指交替點 ↻，每次 down 一次 rotateCW。
   4. `cancel-mid-hold`：按住向下中途 `cancel` → 之後零觸發。
@@ -437,7 +437,7 @@ export function touchReset(m: TouchModel): TouchModel;   // blur / cancel 全部
 | 2 | `tests/input-core.test.ts` | 10.1 節第一組案例全過 | `npm test` |
 | 3 | `src/ui/input-core.ts`（追加 `touchReduce`/`touchAdvance`/`touchReset`） | 路由、第三指、復位邏輯完成 | `npm test`、`npm run build`、`npm run test:visual` |
 | 4 | `tests/touch-replay.test.ts`＋`tests/fixtures/touch-traces/*.json` | 10.1 節八條軌跡全過 | `npm test` |
-| 5 | `src/ui/input.ts` | 鍵盤改用 repeat 狀態機，時序與現況相同（0／170／235…）；新增 `gestures: boolean` 參數，false 時棋盤 pointer 處理直接 return；預設 true，行為不變 | `npm test`、`npm run build`、`npm run test:visual`（應全數不變） |
+| 5 | `src/ui/input.ts` | 鍵盤改用 repeat 狀態機，時序與現況相同（0／235／300…）；新增 `gestures: boolean` 參數，false 時棋盤 pointer 處理直接 return；預設 true，行為不變 | `npm test`、`npm run build`、`npm run test:visual`（應全數不變） |
 | 6 | `src/ui/touch-deck.ts` | DOM 轉接：建 deck、`setPointerCapture`、`preventDefault`、`touchstart`/`touchmove` 非 passive、`gesturestart`、blur／visibility／斷點復位；尚未在 main.ts 掛上，畫面不變 | `npm test`、`npm run build`、`npm run test:visual`（應全數不變） |
 | 7 | `src/main.ts`＋`src/style.css` | 手機掛 deck、`?controls=buttons` 回到六鍵＋棋盤手勢；deck 樣式、`--deckh`、endless `--pbw` 新公式；桌機不變 | `npm test`、`npm run build`、`npm run test:visual`：desktop 必須全過；mobile endless／battle 預期失敗 → 檢查 `qa/visual-diff/report.md` 與 compare 圖，非預期差異修掉 |
 | 8 | （不改檔）PR 說明 | 附 mobile 各場景 `<scene>.compare.png` 前後圖與理由，等 Weed 同意 | 無 |
