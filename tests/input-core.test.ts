@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   advance, DEFAULT_CONFIG, isFlick, isTap, knobOffset, nextDueAt,
-  press, release, stickDown, stickMove, type RepeatState, type StickState,
+  press, release, stickDown, stickMove, initialTouchModel, touchReduce, touchAdvance, touchReset,
+  type TouchEvt, type RepeatState, type StickState,
 } from '../src/ui/input-core';
 
 const cfg = DEFAULT_CONFIG;
@@ -113,5 +114,62 @@ describe('input core', () => {
 
   it.each([[11, 11, true], [12, 0, false]])('checks tap (%i, %i)', (dx, dy, expected) => {
     expect(isTap(dx, dy, cfg)).toBe(expected);
+  });
+});
+
+
+describe('touch routing', () => {
+  const event = (type: TouchEvt['type'], id: number, target: TouchEvt['target'],
+    x = 100, y = 100, t = 0): TouchEvt => ({ type, id, target, x, y, t });
+
+  it('keeps routes fixed and ignores extra stick fingers until a fresh down', () => {
+    const initial = initialTouchModel();
+    const first = touchReduce(initial, { ...event('down', 1, 'stick', 105), zoneLeft: 100 }, cfg).m;
+    expect(first.stick?.originX).toBe(118);
+    expect(initial.routes.size).toBe(0);
+    let m = touchReduce(first, event('down', 2, 'stick'), cfg).m;
+    const moved = touchReduce(m, event('move', 1, 'other', 98), cfg);
+    expect(moved.intents).toEqual(['left']);
+    expect(first.stick?.dir).toBeNull();
+    m = touchReduce(moved.m, event('up', 1, 'cw'), cfg).m;
+    expect(touchReduce(m, event('move', 2, 'stick', 50), cfg).intents).toEqual([]);
+    expect(m.routes.get(2)).toEqual({ kind: 'ignored' });
+    expect(touchReduce(m, event('down', 2, 'stick'), cfg).m.stickId).toBe(2);
+  });
+
+  it('fires buttons on each down without disturbing stick repeats or firing on slides', () => {
+    let m = touchReduce(initialTouchModel(), event('down', 1, 'stick'), cfg).m;
+    m = touchReduce(m, event('move', 1, 'stick', 80), cfg).m;
+    for (const [id, target, intent] of [[2, 'cw', 'rotateCW'], [3, 'cw', 'rotateCW'],
+      [4, 'ccw', 'rotateCCW'], [5, 'drop', 'hardDrop']] as const) {
+      const result = touchReduce(m, event('down', id, target, 100, 100, 100), cfg);
+      expect(result.intents).toEqual([intent]);
+      m = result.m;
+      expect(touchReduce(m, event('move', id, 'cw'), cfg).intents).toEqual([]);
+      m = touchReduce(m, event('up', id, 'cw'), cfg).m;
+    }
+    expect(touchAdvance(m, 170, cfg).intents).toEqual(['left']);
+    expect(m.repeat.left.fired).toBe(1);
+  });
+
+  it('switches directions immediately and stops after cancel, duplicate down or reset', () => {
+    let m = touchReduce(initialTouchModel(), event('down', 1, 'stick'), cfg).m;
+    m = touchReduce(m, event('move', 1, 'other', 80), cfg).m;
+    const switched = touchReduce(m, event('move', 1, 'other', 100, 120, 100), cfg);
+    expect(switched.intents).toEqual(['softDrop']);
+    expect(switched.m.repeat.left.held).toBe(false);
+    expect(touchAdvance(switched.m, 269, cfg).intents).toEqual([]);
+    expect(touchAdvance(switched.m, 270, cfg).intents).toEqual(['softDrop']);
+    for (const stopped of [
+      touchReduce(switched.m, event('cancel', 1, 'cw'), cfg).m,
+      touchReduce(switched.m, event('down', 1, 'other'), cfg).m,
+      touchReset(switched.m),
+    ]) {
+      expect(stopped.stick).toBeNull();
+      expect(touchAdvance(stopped, 1000, cfg).intents).toEqual([]);
+      expect(touchReduce(stopped, event('move', 1, 'stick', 50), cfg).intents).toEqual([]);
+    }
+    expect(touchReset(switched.m)).toEqual(initialTouchModel());
+    expect(switched.m.repeat.down.held).toBe(true);
   });
 });
