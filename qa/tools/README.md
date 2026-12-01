@@ -29,13 +29,13 @@ node qa/tools/measure-overlay.mjs --chrome /usr/bin/google-chrome --out qa/visua
 
 `--out` 是 JSON 檔案路徑，預設 `qa/visual-diff/overlay-metrics.json`；`--shots` 為可選的截圖目錄。工具自行尋找可用 port、啟動 dist 的 Vite preview，結束時關閉 Chrome 與 preview。請在可監聽本機 port 的環境執行。
 
-量測 390×844、375×667、375×559（mobile、touch、DPR 2）的無盡／對戰模式，記錄 stick、⤓、↺、↻、玩家／CPU 棋盤、雙方 NEXT、HUD 各塊、side-head、topbar、玩家生成列（棋盤最上兩列）及可見遮罩 rect。錯誤 JSON 的 `stack` 欄位保留堆疊前六行，方便除錯。JSON 保留未取整的 CSS px、逐項相交 rect、棋盤底覆蓋列數及各項判定；主控台每情境一行繁中摘要，最後總結 PASS／FAIL，成功 exit code 0、判定或執行失敗 1。
+量測 390×844、375×667、375×559（mobile、touch、DPR 2）的無盡／對戰模式，記錄 stick、⤓、↺、↻、玩家／CPU 棋盤、雙方 NEXT、HUD 各塊、side-head、topbar、玩家生成列（棋盤最上兩列）及可見遮罩 rect。錯誤 JSON 的 `stack` 欄位保留堆疊前六行，方便除錯。JSON 保留未取整的 CSS px、逐項相交 rect、棋盤底覆蓋列數及各項判定；主控台每情境一行繁中摘要，包含一般與合成垃圾的棋盤底覆蓋列數，最後總結 PASS／FAIL，成功 exit code 0、判定或執行失敗 1。
 
-通過條件為四個熱區均在 viewport 內、無水平捲動、可見 `.controls button` 最小高至少 44px；熱區與 topbar、生成列、雙方 NEXT、HUD、side-head、CPU 棋盤的相交數為零。玩家棋盤只允許覆蓋底部兩列：只計實際與棋盤相交的熱區，以最深交集頂端至棋盤底的距離除以列高（棋盤高／12）。另外逐情境量測選單、暫停與結算：對 stick 與三顆 deck 按鈕中心使用 `elementFromPoint`，確認命中可見遮罩內的元素，選單與結算遮罩再實際點擊確認沒有 deck 操作回饋。暫停遮罩點擊任何非 `[data-menu]` 處即繼續遊戲是既有設計，因此只做命中與 inert 檢查，不 tap；後續僅在暫停遮罩仍可見時點 `[data-resume]`。結算遮罩沒有點背景即動作的行為，維持 tap 檢查；每種遮罩均要求 `nav.controls.inert === true`，恢復遊玩後須為 false。結算以固定 seed=1、ArrowUp 直落最多 60 次，每次等待 350ms；未取得結算遮罩會明確 FAIL 並記錄原因，不以手動顯示遮罩代替。
+通過條件為四個熱區均在 viewport 內、無水平捲動、可見 `.controls button` 最小高至少 44px；熱區與 topbar、生成列、雙方 NEXT、HUD、side-head、CPU 棋盤的相交數為零。玩家棋盤只允許覆蓋底部兩列：只計實際與棋盤相交的熱區，以最深交集頂端至棋盤底的距離除以列高（棋盤高／12）。另外六個 deck 情境各量測選單、暫停與結算：對 stick 與三顆 deck 按鈕中心使用 `elementFromPoint`，確認命中可見遮罩內的元素，選單與結算遮罩再實際點擊確認沒有 deck 操作回饋。暫停遮罩點擊任何非 `[data-menu]` 處即繼續遊戲是既有設計，因此只做命中與 inert 檢查，不 tap；後續僅在暫停遮罩仍可見時點 `[data-resume]`。結算遮罩沒有點背景即動作的行為，維持 tap 檢查；每種遮罩均要求 `nav.controls.inert === true`，選單進入遊玩、暫停繼續及結算點 `[data-again]` 再玩後均須為 false。結算以固定 seed=1、ArrowUp 直落最多 60 次，每次等待 350ms；未取得結算遮罩會明確 FAIL 並記錄原因，不以手動顯示遮罩代替。
 
-每個對戰尺寸另有 `syntheticGarbage` 合成情境：在同一次頁面執行中移除 `#cpu-garbage`／`#player-garbage` 的 hidden、填入 `+6`、量測並還原。記錄雙方垃圾 rect，要求兩者可見，並沿用不可疊零相交、蓋底不超過兩列等判定；這不是自然垃圾事件，也未模擬非零 safe-area。
+每個對戰尺寸另有 `syntheticGarbage` 合成情境：在同一次頁面執行中移除 `#cpu-garbage`／`#player-garbage` 的 hidden、填入 `+6`、量測並還原。記錄雙方垃圾 rect，要求兩者可見，並沿用不可疊零相交（含雙方垃圾徽章）、蓋底不超過兩列等判定，合併至該情境的 checks；這不是自然垃圾事件，也未模擬非零 safe-area。
 
-390×844 的 `?controls=buttons` 無盡模式須沒有 `.touch-deck`、shell 無 `has-deck`、六鍵列六顆、controls 頂不小於棋盤底、按鈕最小高至少 44px、無水平捲動、nav.position 為 static；controls rect 與 before（y=768、h=64）各差不超過 1px。JSON 的分析與 checks 分開保存，不重複儲存同一組判定。這些自動檢查仍不取代真機驗收。
+390×844 的 `?controls=buttons` 無盡模式須沒有 `.touch-deck`、shell 無 `has-deck`、六鍵列六顆、controls 頂不小於棋盤底、按鈕最小高至少 44px、無水平捲動、nav.position 為 static；controls rect 與 before（y=768、h=64）各差不超過 1px，遊玩時 controls 不為 inert。JSON 每情境只保存一份頂層 checks，analysis 與 syntheticGarbage.analysis 只保存量測分析，不重複儲存判定。這些自動檢查仍不取代真機驗收。
 
 指定 `--shots` 會產生 `390-endless-idle.png`、`390-endless-pressed.png`、`390-battle-idle.png`、`390-battle-pressed.png`。按下圖以 CDP touch 從搖桿中心左拖 30px，另一指按住 ↻，等待約 120ms 後截 viewport 圖並放開；不覆寫基線。
 
