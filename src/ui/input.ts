@@ -1,3 +1,5 @@
+import { advance, DEFAULT_CONFIG, isFlick, isTap, nextDueAt, press, release, type RepeatState } from './input-core';
+
 export interface InputActions {
   left(): void;
   right(): void;
@@ -10,8 +12,32 @@ export interface InputActions {
   cellSize(): number;
 }
 
-export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () => void {
-  const held = new Map<string, number>();
+export function bindInput(canvas: HTMLCanvasElement, actions: InputActions, opts: { gestures?: boolean } = {}): () => void {
+  const gestures = opts.gestures ?? true;
+  const repeats = new Map<string, RepeatState>(
+    ['ArrowLeft', 'ArrowRight', 'ArrowDown'].map(key => [key, { held: false, pressedAt: 0, fired: 0 }]),
+  );
+  let timer: number | undefined;
+  const schedule = (): void => {
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = undefined;
+    let due = Infinity;
+    for (const state of repeats.values()) {
+      const next = nextDueAt(state, DEFAULT_CONFIG);
+      if (next !== null) due = Math.min(due, next);
+    }
+    if (due === Infinity) return;
+    timer = window.setTimeout(() => {
+      timer = undefined;
+      const now = performance.now();
+      for (const [key, state] of repeats) {
+        const result = advance(state, now, DEFAULT_CONFIG);
+        repeats.set(key, result.s);
+        for (let i = 0; i < result.fires; i++) trigger(key);
+      }
+      schedule();
+    }, Math.max(0, due - performance.now()));
+  };
   const trigger = (key: string): void => {
     if (key === 'ArrowLeft') actions.left();
     else if (key === 'ArrowRight') actions.right();
@@ -26,20 +52,18 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () 
     if (key === 'x' || key === 'X') return actions.rotateCW();
     if (key === 'p' || key === 'P' || key === 'Escape') return actions.pause();
     if (key === 'r' || key === 'R') return actions.restart();
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(key) || held.has(key)) return;
-    trigger(key);
-    const delay = window.setTimeout(() => {
-      held.set(key, window.setInterval(() => trigger(key), 65));
-    }, 170);
-    held.set(key, delay);
+    const state = repeats.get(key);
+    if (!state || state.held) return;
+    const result = press(state, performance.now());
+    repeats.set(key, result.s);
+    for (let i = 0; i < result.fires; i++) trigger(key);
+    schedule();
   };
   const keyup = (event: KeyboardEvent): void => {
-    const id = held.get(event.key);
-    if (id !== undefined) {
-      window.clearTimeout(id);
-      window.clearInterval(id);
-      held.delete(event.key);
-    }
+    const state = repeats.get(event.key);
+    if (!state) return;
+    repeats.set(event.key, release(state));
+    schedule();
   };
   let startX = 0;
   let startY = 0;
@@ -47,10 +71,12 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () 
   let lastY = 0;
   let startedAt = 0;
   const pointerDown = (event: PointerEvent): void => {
+    if (!gestures) return;
     canvas.setPointerCapture(event.pointerId);
     startX = lastX = event.clientX; startY = lastY = event.clientY; startedAt = performance.now();
   };
   const pointerMove = (event: PointerEvent): void => {
+    if (!gestures) return;
     if (!canvas.hasPointerCapture(event.pointerId)) return;
     const threshold = Math.max(18, actions.cellSize() / 2);
     while (event.clientX - lastX >= threshold) { actions.right(); lastX += threshold; }
@@ -58,19 +84,22 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () 
     while (event.clientY - lastY >= threshold) { actions.softDrop(); lastY += threshold; }
   };
   const pointerUp = (event: PointerEvent): void => {
+    if (!gestures) return;
     if (!canvas.hasPointerCapture(event.pointerId)) return;
     canvas.releasePointerCapture(event.pointerId);
     const dy = event.clientY - startY;
     const dx = event.clientX - startX;
-    if (dy > 48 && performance.now() - startedAt < 240) actions.hardDrop();
-    else if (Math.abs(dx) < 12 && Math.abs(dy) < 12) actions.rotateCW();
+    if (isFlick(dy, performance.now() - startedAt, DEFAULT_CONFIG)) actions.hardDrop();
+    else if (isTap(dx, dy, DEFAULT_CONFIG)) actions.rotateCW();
   };
   const pointerCancel = (event: PointerEvent): void => {
+    if (!gestures) return;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   };
   const blur = (): void => {
-    for (const id of held.values()) { window.clearTimeout(id); window.clearInterval(id); }
-    held.clear();
+    for (const [key, state] of repeats) repeats.set(key, release(state));
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = undefined;
   };
   window.addEventListener('blur', blur);
   window.addEventListener('keydown', keydown, { passive: false });
@@ -80,7 +109,7 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () 
   canvas.addEventListener('pointerup', pointerUp);
   canvas.addEventListener('pointercancel', pointerCancel);
   return () => {
-    for (const id of held.values()) { window.clearTimeout(id); window.clearInterval(id); }
+    blur();
     window.removeEventListener('keydown', keydown);
     window.removeEventListener('keyup', keyup);
     canvas.removeEventListener('pointerdown', pointerDown);
