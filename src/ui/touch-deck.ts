@@ -133,7 +133,7 @@ export function mountTouchDeck(
         const name = zone.getAttribute('data-zone');
         if (name === 'stick' || name === 'cw' || name === 'ccw' || name === 'drop') target = name;
       }
-      const captureEl = zone ?? deck;
+      const captureEl = zone && deck.contains(zone) ? zone : deck;
       try {
         captureEl.setPointerCapture(event.pointerId);
         captures.set(event.pointerId, captureEl);
