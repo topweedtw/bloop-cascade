@@ -41,15 +41,15 @@ export function release(s: RepeatState): RepeatState {
 }
 
 export function advance(s: RepeatState, now: number, cfg: InputConfig): { s: RepeatState; fires: number } {
-  if (!s.held || now < s.pressedAt + cfg.dasMs) return { s, fires: 0 };
-  const due = 2 + Math.floor((now - s.pressedAt - cfg.dasMs) / cfg.arrMs);
+  if (!s.held || now < s.pressedAt + cfg.dasMs + cfg.arrMs) return { s, fires: 0 };
+  const due = 1 + Math.floor((now - s.pressedAt - cfg.dasMs) / cfg.arrMs);
   if (due <= s.fired) return { s, fires: 0 };
   // Consume all elapsed slots so another call at the same time cannot drain a backlog.
   return { s: { ...s, fired: due }, fires: Math.min(due - s.fired, cfg.maxCatchUp) };
 }
 
 export function nextDueAt(s: RepeatState, cfg: InputConfig): number | null {
-  return s.held ? s.pressedAt + cfg.dasMs + (s.fired - 1) * cfg.arrMs : null;
+  return s.held ? s.pressedAt + cfg.dasMs + s.fired * cfg.arrMs : null;
 }
 
 export interface StickState { originX: number; originY: number; dir: Control | null }

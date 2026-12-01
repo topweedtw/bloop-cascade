@@ -93,7 +93,7 @@ canvas#board { touch-action: none; }
   text-shadow: 2px 2px 0 #000;
 }
 .topbar button:hover, .controls button:hover, .overlay button:hover { filter: brightness(1.25); }
-.topbar button:active, .controls button:active, .overlay button:active { transform: translateY(2px); box-shadow: inset 0 3px 0 rgba(0, 0, 0, .6); filter: brightness(.9); }
+.topbar button:active, .controls button:active, .controls button[data-pressed], .overlay button:active { transform: translateY(2px); box-shadow: inset 0 3px 0 rgba(0, 0, 0, .6); filter: brightness(.9); }
 .topbar button { padding: .65rem .8rem; font-size: 10px; white-space: nowrap; }
 @media (max-width: 380px) { .topbar button { padding: .55rem .55rem; font-size: 9px; } }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: none; }
@@ -227,3 +227,5 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
 @media (max-width: 719px) and (prefers-reduced-motion: reduce) {
   .deck-trail { display: none; }
 }
+
+.game-shell.has-deck { touch-action: none; }

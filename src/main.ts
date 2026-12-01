@@ -332,6 +332,7 @@ function syncControls(): void {
   const useDeck = mobileControls.matches && controlParams.get('controls') !== 'buttons';
   controls.replaceChildren(...(useDeck ? [] : buttonRow));
   controls.classList.toggle('has-deck', useDeck);
+  shell.classList.toggle('has-deck', useDeck);
   cleanupInput = bindInput(board, actions, { gestures: !useDeck });
   resetDeck();
   for (const side of activeSides()) views[side].renderer.resize();

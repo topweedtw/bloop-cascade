@@ -22,12 +22,13 @@ describe('input core', () => {
     const initial = press(idle(), 0);
     expect(initial.fires).toBe(1);
     let state = initial.s;
-    expect(nextDueAt(state, cfg)).toBe(170);
-    const early = advance(state, 169, cfg);
+    expect(nextDueAt(state, cfg)).toBe(235);
+    expect(advance(state, 170, cfg).fires).toBe(0);
+    const early = advance(state, 234, cfg);
     expect(early.fires).toBe(0);
     state = early.s;
-    expect(nextDueAt(state, cfg)).toBe(170);
-    for (const [time, next] of [[170, 235], [235, 300], [300, 365]]) {
+    expect(nextDueAt(state, cfg)).toBe(235);
+    for (const [time, next] of [[235, 300], [300, 365], [365, 430]]) {
       const result = advance(state, time!, cfg);
       expect(result.fires).toBe(1);
       state = result.s;
@@ -58,10 +59,10 @@ describe('input core', () => {
     const stoppedLeft = release(left.s);
     const right = press(idle(), switchAt);
     expect(right.fires).toBe(1);
-    expect(nextDueAt(right.s, cfg)).toBe(switchAt + 170);
-    expect(advance(right.s, switchAt + 169, cfg).fires).toBe(0);
-    expect(advance(right.s, switchAt + 170, cfg).fires).toBe(1);
-    for (const time of [switchAt, 170, switchAt + 170, 1000]) {
+    expect(nextDueAt(right.s, cfg)).toBe(switchAt + 235);
+    expect(advance(right.s, switchAt + 234, cfg).fires).toBe(0);
+    expect(advance(right.s, switchAt + 235, cfg).fires).toBe(1);
+    for (const time of [switchAt, 170, switchAt + 235, 1000]) {
       expect(advance(stoppedLeft, time, cfg).fires).toBe(0);
     }
   });
@@ -148,7 +149,7 @@ describe('touch routing', () => {
       expect(touchReduce(m, event('move', id, 'cw'), cfg).intents).toEqual([]);
       m = touchReduce(m, event('up', id, 'cw'), cfg).m;
     }
-    expect(touchAdvance(m, 170, cfg).intents).toEqual(['left']);
+    expect(touchAdvance(m, 235, cfg).intents).toEqual(['left']);
     expect(m.repeat.left.fired).toBe(1);
   });
 
@@ -158,8 +159,8 @@ describe('touch routing', () => {
     const switched = touchReduce(m, event('move', 1, 'other', 100, 120, 100), cfg);
     expect(switched.intents).toEqual(['softDrop']);
     expect(switched.m.repeat.left.held).toBe(false);
-    expect(touchAdvance(switched.m, 269, cfg).intents).toEqual([]);
-    expect(touchAdvance(switched.m, 270, cfg).intents).toEqual(['softDrop']);
+    expect(touchAdvance(switched.m, 334, cfg).intents).toEqual([]);
+    expect(touchAdvance(switched.m, 335, cfg).intents).toEqual(['softDrop']);
     for (const stopped of [
       touchReduce(switched.m, event('cancel', 1, 'cw'), cfg).m,
       touchReduce(switched.m, event('down', 1, 'other'), cfg).m,

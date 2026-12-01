@@ -99,15 +99,7 @@
       "intent": "rotateCW"
     },
     {
-      "t": 170,
-      "intent": "right"
-    },
-    {
       "t": 400,
-      "intent": "right"
-    },
-    {
-      "t": 570,
       "intent": "right"
     }
   ]

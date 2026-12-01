@@ -48,10 +48,6 @@
     {
       "t": 0,
       "intent": "softDrop"
-    },
-    {
-      "t": 170,
-      "intent": "softDrop"
     }
   ]
 }

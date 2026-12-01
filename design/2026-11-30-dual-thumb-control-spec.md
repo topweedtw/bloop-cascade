@@ -468,3 +468,7 @@ kiro-cli 起草時沒讀這兩份檔。下列用現有基線數字核過，**不
 - topbar 未單獨量到。boardTop 166.89 已包含 padding、topbar、gap 與框上段，不宜用「topbar ≈ 38」倒推其他高度。
 
 `scripts/visual.mjs` 的 44px 檢查（約 172–194 行）用 `document.querySelector('.controls')` 的 getBoundingClientRect，以及 `[...document.querySelectorAll('.controls button')]` 的最小高度。只要 deck 外層仍是 `.controls`、右區三鍵仍是其內的 `button`，檢查就會涵蓋新鍵。battle 覆蓋層上的搖桿頭若不是 `button`，不會算進高度。controls 底不得超過 `innerHeight`。
+
+## 勘誤（2026-12-01）
+
+3.4／10.1 的 t=170 觸發第 2 次是誤讀：舊程式在 170ms 時只建立 65ms 的 interval，當下不觸發。以 2.5／8.3「與現況逐格相同」為準，鍵盤與觸控皆在 0／235／300／365…ms 觸發；第一次重複為 dasMs + arrMs，之後每 arrMs，maxCatchUp 維持不變。

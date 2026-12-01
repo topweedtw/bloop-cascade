@@ -90,11 +90,23 @@ export function mountTouchDeck(
       model = result.m;
       emit(result.intents);
       schedule();
-    }, Math.max(0, due - performance.now()));
+    }, Math.max(1, Math.ceil(due - performance.now())));
+  };
+  // Derive feedback from active routes so two fingers on one button keep it pressed.
+  const syncPressed = (): void => {
+    const active = new Set([...model.routes.values()].flatMap(route =>
+      route.kind === 'button' ? [route.intent] : []));
+    for (const button of buttons.querySelectorAll<HTMLElement>('.deck-btn')) {
+      const intent = button.dataset.zone === 'cw' ? 'rotateCW'
+        : button.dataset.zone === 'ccw' ? 'rotateCCW' : 'hardDrop';
+      if (active.has(intent)) button.dataset.pressed = 'true';
+      else delete button.dataset.pressed;
+    }
   };
   const reset = (): void => {
     const ids = [...model.routes.keys()];
     model = touchReset(model);
+    syncPressed();
     clearTimer();
     clearTrails();
     knob.hidden = true;
@@ -121,12 +133,13 @@ export function mountTouchDeck(
       deck.setPointerCapture(event.pointerId);
     }
     const input: TouchEvt = {
-      t: event.timeStamp, type, id: event.pointerId, x: event.clientX, y: event.clientY, target,
+      t: performance.now(), type, id: event.pointerId, x: event.clientX, y: event.clientY, target,
       ...(type === 'down' ? { zoneLeft: stick.getBoundingClientRect().left } : {}),
     };
-    if (opts.inputLog) console.log(JSON.stringify(input));
+    if (opts.inputLog) console.log(JSON.stringify({ ...input, t: event.timeStamp }));
     const result = touchReduce(model, input, DEFAULT_CONFIG);
     model = result.m;
+    syncPressed();
     if (type === 'cancel') {
       reset();
       return;

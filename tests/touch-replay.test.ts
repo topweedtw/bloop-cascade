@@ -62,5 +62,9 @@ describe('touch trace replay', () => {
     expect(trace.endT).toBeGreaterThanOrEqual(previousT);
     advanceThrough(trace.endT);
     expect(actual).toEqual(trace.expect);
+    if (trace.name === 'hold-left-tap-cw') {
+      expect(actual.filter(e => e.intent === 'left').map(e => e.t))
+        .toEqual([0, 235, 300, 365, 430, 495]);
+    }
   });
 });

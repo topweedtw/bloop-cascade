@@ -86,10 +86,6 @@
       "intent": "rotateCW"
     },
     {
-      "t": 170,
-      "intent": "left"
-    },
-    {
       "t": 200,
       "intent": "rotateCW"
     },

@@ -39,7 +39,7 @@ beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'perf
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('keyboard repeat adapter', () => {
-  it.each(['ArrowLeft', 'ArrowRight', 'ArrowDown'])('%s fires at 0, 170, 235, 300 and ignores OS repeat', name => {
+  it.each(['ArrowLeft', 'ArrowRight', 'ArrowDown'])('%s fires at 0, 235, 300 and ignores OS repeat', name => {
     const { key, times, cleanup } = setup();
     const action = name === 'ArrowLeft' ? 'left' : name === 'ArrowRight' ? 'right' : 'down';
     key('keydown', name);
@@ -47,12 +47,14 @@ describe('keyboard repeat adapter', () => {
     key('keydown', name, true);
     vi.advanceTimersByTime(69);
     expect(times[action]).toEqual([0]);
-    vi.advanceTimersByTime(131);
-    expect(times[action]).toEqual([0, 170, 235, 300]);
+    vi.advanceTimersByTime(65);
+    expect(times[action]).toEqual([0]);
+    vi.advanceTimersByTime(66);
+    expect(times[action]).toEqual([0, 235, 300]);
     key('keyup', name);
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(500);
-    expect(times[action]).toHaveLength(4);
+    expect(times[action]).toHaveLength(3);
     cleanup();
   });
 
@@ -63,21 +65,21 @@ describe('keyboard repeat adapter', () => {
     key('keydown', 'ArrowRight');
     expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(280);
-    expect(times.left).toEqual([0, 170, 235, 300]);
-    expect(times.right).toEqual([20, 190, 255]);
+    expect(times.left).toEqual([0, 235, 300]);
+    expect(times.right).toEqual([20, 255]);
     key('keyup', 'ArrowLeft');
     vi.advanceTimersByTime(20);
-    expect(times.right).toEqual([20, 190, 255, 320]);
+    expect(times.right).toEqual([20, 255, 320]);
     win.emit('blur');
     expect(vi.getTimerCount()).toBe(0);
     key('keydown', 'ArrowRight');
-    expect(times.right).toEqual([20, 190, 255, 320, 320]);
+    expect(times.right).toEqual([20, 255, 320, 320]);
     cleanup();
     expect(vi.getTimerCount()).toBe(0);
     key('keydown', 'ArrowLeft');
     vi.advanceTimersByTime(500);
-    expect(times.left).toHaveLength(4);
-    expect(times.right).toHaveLength(5);
+    expect(times.left).toHaveLength(3);
+    expect(times.right).toHaveLength(4);
   });
 
   it('ignores non-direction OS repeats', () => {

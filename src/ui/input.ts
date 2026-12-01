@@ -36,7 +36,7 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions, opts
         for (let i = 0; i < result.fires; i++) trigger(key);
       }
       schedule();
-    }, Math.max(0, due - performance.now()));
+    }, Math.max(1, Math.ceil(due - performance.now())));
   };
   const trigger = (key: string): void => {
     if (key === 'ArrowLeft') actions.left();
