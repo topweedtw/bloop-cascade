@@ -1,0 +1,56 @@
+
+> bloop-cascade@0.1.0 test:visual
+> npm run build && node scripts/visual.mjs compare
+
+
+> bloop-cascade@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v6.4.5 building for production...
+transforming...
+✓ 34 modules transformed.
+rendering chunks...
+[plugin vite:singlefile] 
+
+[plugin vite:singlefile] Inlining: index-EAC_qsoz.js
+[plugin vite:singlefile] Inlining: style-BSSaq5tT.css
+computing gzip size...
+dist/index.html  605.63 kB │ gzip: 174.17 kB
+✓ built in 1.10s
+captured desktop-menu
+captured mobile-menu
+captured desktop-endless
+captured desktop-battle
+captured desktop-pop-default
+captured desktop-pop-reduced
+FAIL mobile-endless: missing control [data-action="left"]
+FAIL mobile-battle: missing control [data-action="left"]
+FAIL mobile-pop-default: missing control [data-action="left"]
+FAIL mobile-pop-reduced: missing control [data-action="left"]
+capture done: 6/10 scenes ok -> qa/visual-diff/actual
+# Visual comparison
+
+Baseline: `qa/baselines`, actual: `qa/visual-diff/actual`, max diff ratio: 0
+
+| scene | diffPixels | ratio | result | reason |
+| --- | --- | --- | --- | --- |
+| desktop-battle | 0 | 0.000000 | PASS | - |
+| desktop-endless | 0 | 0.000000 | PASS | - |
+| desktop-menu | 0 | 0.000000 | PASS | - |
+| desktop-pop-default | 0 | 0.000000 | PASS | - |
+| desktop-pop-reduced | 0 | 0.000000 | PASS | - |
+| mobile-battle | 0 | 0.000000 | PASS | - |
+| mobile-endless | 0 | 0.000000 | PASS | - |
+| mobile-menu | 47013 | 0.035707 | FAIL | diff ratio 0.035707 > 0 |
+| mobile-pop-default | 0 | 0.000000 | PASS | - |
+| mobile-pop-reduced | 0 | 0.000000 | PASS | - |
+
+Capture failures:
+- mobile-endless: missing control [data-action="left"]
+- mobile-battle: missing control [data-action="left"]
+- mobile-pop-default: missing control [data-action="left"]
+- mobile-pop-reduced: missing control [data-action="left"]
+
+Overall: FAIL
+
+exit=1

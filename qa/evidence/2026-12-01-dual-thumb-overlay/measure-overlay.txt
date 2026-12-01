@@ -1,0 +1,8 @@
+390x844-endless：PASS；不可疊相交 0；覆蓋底部 0.00 列；合成垃圾覆蓋底部 — 列
+390x844-battle：PASS；不可疊相交 0；覆蓋底部 1.43 列；合成垃圾覆蓋底部 1.43 列
+375x667-endless：PASS；不可疊相交 0；覆蓋底部 1.00 列；合成垃圾覆蓋底部 — 列
+375x667-battle：PASS；不可疊相交 0；覆蓋底部 1.04 列；合成垃圾覆蓋底部 1.78 列
+375x559-endless：PASS；不可疊相交 0；覆蓋底部 1.35 列；合成垃圾覆蓋底部 — 列
+375x559-battle：PASS；不可疊相交 0；覆蓋底部 0.41 列；合成垃圾覆蓋底部 1.92 列
+390x844-buttons：PASS；不可疊相交 —；覆蓋底部 — 列；合成垃圾覆蓋底部 — 列
+懸浮層量測總結：PASS；JSON：/workspace/scratch/puyo-dual-thumb/qa/evidence/2026-12-01-dual-thumb-overlay/overlay-metrics.json；exit code：0

@@ -1,0 +1,11 @@
+PASS：A 按下路由為 stick
+PASS：B 三次按下目標為 cw
+PASS：兩指 id 不同
+PASS：A move 沒有混成 B
+PASS：B 按下期間 A 仍路由到 stick 左向
+PASS：A 在 zone 按下、拖出前後皆持有 capture
+PASS：A 拖出搖桿區收到同座標 move 且方向正確
+PASS：放開後 stick 復位
+PASS：兩指皆正常放開
+雙指接線摘要：PASS；事件 16 筆，down 4、move 8、up 4；A id=2，B ids=3,4,5
+exit code：0

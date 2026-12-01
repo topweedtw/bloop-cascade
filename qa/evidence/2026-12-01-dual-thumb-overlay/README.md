@@ -12,7 +12,7 @@
 | 375×667 對戰 | 153.1×64 → **153.1×150**（2.3 倍） | 44×64 → **153.1×48** | 50.6×64 → **72.6×94**（2.1 倍） |
 | 375×667 無盡 | 183.1×96 → **166.5×173.4**（1.6 倍） | 149.8×44 → **166.5×48** | 70.9×44 → **79.2×117.4**（3.0 倍） |
 
-## 遮擋量測（`node qa/tools/measure-overlay.mjs`，`measure-overlay.log`、`overlay-metrics.json`）
+## 遮擋量測（`node qa/tools/measure-overlay.mjs`，`measure-overlay.txt`、`overlay-metrics.json`）
 | 情境 | 不可疊元素相交 | 蓋棋盤底 | 對戰合成垃圾徽章時 |
 |---|---|---|---|
 | 390×844 無盡 | 0 | 0 列 | — |
@@ -33,8 +33,8 @@
 
 ## 自測
 - `npm test`：285 passed；`npm run build`：通過。
-- `npm run test:visual`（`test-visual.log`）：桌機 5 場景 diff 0（PASS）。mobile-menu 0.0357（預期：deck 懸浮在選單遮罩下）。手機遊戲 4 場景仍因 `scripts/visual.mjs` 找不到 `[data-action="left"]` 擷取失敗（已知，原 PR 待決 2；報表中這 4 列的 PASS 是沿用舊 actual 圖，不代表本次）。
-- `node qa/tools/cdp-two-finger.mjs`（`cdp-two-finger.log`）：9 項 PASS，含 zone 上 pointer capture 拖出前後皆持有、拖出搖桿區仍收到同座標 move；390×844 幾何上拖出點落在上方扇區，所以驗證的是方向轉為 `neutral` 並保有 `--origin-y`（見 `qa/tools/README.md`）。
+- `npm run test:visual`（`test-visual.txt`）：桌機 5 場景 diff 0（PASS）。mobile-menu 0.0357（預期：deck 懸浮在選單遮罩下）。手機遊戲 4 場景仍因 `scripts/visual.mjs` 找不到 `[data-action="left"]` 擷取失敗（已知，原 PR 待決 2；報表中這 4 列的 PASS 是沿用舊 actual 圖，不代表本次）。
+- `node qa/tools/cdp-two-finger.mjs`（`cdp-two-finger.txt`）：9 項 PASS，含 zone 上 pointer capture 拖出前後皆持有、拖出搖桿區仍收到同座標 move；390×844 幾何上拖出點落在上方扇區，所以驗證的是方向轉為 `neutral` 並保有 `--origin-y`（見 `qa/tools/README.md`）。
 - `capture-deck-mobile.mjs` → `visual.mjs compare --actual`：`mobile-*.compare.png`（左基線、中本次、右差異），`mobile-compare-report.md`。差異為預期：棋盤區靠上、deck 改懸浮；棋盤尺寸不變（無盡 242×484、對戰 203.2×406.4），盤面內容與基線相同。
 
 | 場景 | diff ratio |
