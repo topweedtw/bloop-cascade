@@ -1,0 +1,160 @@
+import {
+  DEFAULT_CONFIG, initialTouchModel, knobOffset, nextDueAt, touchAdvance, touchReduce, touchReset,
+  type Intent, type TouchEvt,
+} from './input-core';
+
+export type TouchDeckActions = Record<Intent, () => void>;
+
+/** Appends a deck inside host (normally .controls); cleanup removes only this deck. */
+export function mountTouchDeck(
+  host: HTMLElement,
+  actions: TouchDeckActions,
+  opts: { inputLog?: boolean } = {},
+): () => void {
+  const deck = document.createElement('div');
+  deck.className = 'touch-deck';
+  deck.style.touchAction = 'none';
+
+  const stick = document.createElement('div');
+  stick.className = 'deck-stick';
+  stick.dataset.zone = 'stick';
+  stick.setAttribute('role', 'group');
+  stick.setAttribute('aria-label', '移動搖桿');
+  stick.style.position = 'relative';
+  const knob = document.createElement('div');
+  knob.className = 'deck-knob';
+  knob.setAttribute('aria-hidden', 'true');
+  knob.hidden = true;
+  knob.style.position = 'absolute';
+  knob.style.pointerEvents = 'none';
+  knob.style.transform = 'translate(-50%, -50%)';
+  stick.append(knob);
+
+  const buttons = document.createElement('div');
+  buttons.className = 'deck-buttons';
+  for (const [zone, symbol, label] of [
+    ['drop', '⤓', '直接落下'],
+    ['ccw', '↺', '逆時針旋轉'],
+    ['cw', '↻', '順時針旋轉'],
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'deck-btn';
+    button.dataset.zone = zone;
+    button.textContent = symbol ?? '';
+    button.setAttribute('aria-label', label ?? '');
+    buttons.append(button);
+  }
+  deck.append(stick, buttons);
+  host.append(deck);
+
+  let model = initialTouchModel();
+  let timer: number | undefined;
+  let disposed = false;
+  const breakpoint = window.matchMedia('(max-width: 719px)');
+  const emit = (intents: Intent[]): void => {
+    for (const intent of intents) {
+      if (disposed) return;
+      actions[intent]();
+    }
+  };
+  const clearTimer = (): void => {
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = undefined;
+  };
+  const schedule = (): void => {
+    clearTimer();
+    if (disposed) return;
+    let due = Infinity;
+    for (const repeat of Object.values(model.repeat)) {
+      const next = nextDueAt(repeat, DEFAULT_CONFIG);
+      if (next !== null) due = Math.min(due, next);
+    }
+    if (due === Infinity) return;
+    timer = window.setTimeout(() => {
+      timer = undefined;
+      const result = touchAdvance(model, performance.now(), DEFAULT_CONFIG);
+      model = result.m;
+      emit(result.intents);
+      schedule();
+    }, Math.max(0, due - performance.now()));
+  };
+  const reset = (): void => {
+    const ids = [...model.routes.keys()];
+    model = touchReset(model);
+    clearTimer();
+    knob.hidden = true;
+    knob.style.removeProperty('left');
+    knob.style.removeProperty('top');
+    delete stick.dataset.direction;
+    for (const id of ids) {
+      if (deck.hasPointerCapture(id)) deck.releasePointerCapture(id);
+    }
+  };
+  const pointer = (event: PointerEvent): void => {
+    const type: TouchEvt['type'] = event.type === 'pointerdown' ? 'down'
+      : event.type === 'pointermove' ? 'move' : event.type === 'pointerup' ? 'up' : 'cancel';
+    let target: TouchEvt['target'] = 'other';
+    if (type === 'down') {
+      event.preventDefault();
+      const zone = event.target instanceof Element ? event.target.closest('[data-zone]') : null;
+      if (zone && deck.contains(zone)) {
+        const name = zone.getAttribute('data-zone');
+        if (name === 'stick' || name === 'cw' || name === 'ccw' || name === 'drop') target = name;
+      }
+      deck.setPointerCapture(event.pointerId);
+    }
+    const input: TouchEvt = {
+      t: event.timeStamp, type, id: event.pointerId, x: event.clientX, y: event.clientY, target,
+      ...(type === 'down' ? { zoneLeft: stick.getBoundingClientRect().left } : {}),
+    };
+    if (opts.inputLog) console.log(JSON.stringify(input));
+    const result = touchReduce(model, input, DEFAULT_CONFIG);
+    model = result.m;
+    if (type === 'cancel') {
+      reset();
+      return;
+    }
+    if (model.stickId === input.id && model.stick) {
+      const offset = knobOffset(model.stick, input.x, input.y, DEFAULT_CONFIG);
+      const rect = stick.getBoundingClientRect();
+      knob.style.left = `${model.stick.originX + offset.dx - rect.left - stick.clientLeft + stick.scrollLeft}px`;
+      knob.style.top = `${model.stick.originY + offset.dy - rect.top - stick.clientTop + stick.scrollTop}px`;
+      knob.hidden = false;
+      stick.dataset.direction = model.stick.dir ?? 'neutral';
+    } else if (model.stickId === null) {
+      knob.hidden = true;
+      delete stick.dataset.direction;
+    }
+    if (type === 'up' && deck.hasPointerCapture(input.id)) deck.releasePointerCapture(input.id);
+    emit(result.intents);
+    schedule();
+  };
+  const lostCapture = (event: PointerEvent): void => {
+    if (model.routes.has(event.pointerId)) reset();
+  };
+  const prevent = (event: Event): void => { event.preventDefault(); };
+  const visibility = (): void => { if (document.hidden) reset(); };
+  const pointerEvents = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
+  const gestureEvents = ['touchstart', 'touchmove', 'gesturestart', 'gesturechange'] as const;
+  for (const name of pointerEvents) deck.addEventListener(name, pointer);
+  for (const name of gestureEvents) deck.addEventListener(name, prevent, { passive: false });
+  deck.addEventListener('lostpointercapture', lostCapture);
+  window.addEventListener('blur', reset);
+  window.addEventListener('orientationchange', reset);
+  document.addEventListener('visibilitychange', visibility);
+  breakpoint.addEventListener('change', reset);
+
+  return () => {
+    disposed = true;
+    reset();
+    for (const name of pointerEvents) deck.removeEventListener(name, pointer);
+    for (const name of gestureEvents) deck.removeEventListener(name, prevent);
+    deck.removeEventListener('lostpointercapture', lostCapture);
+    window.removeEventListener('blur', reset);
+    window.removeEventListener('orientationchange', reset);
+    document.removeEventListener('visibilitychange', visibility);
+    breakpoint.removeEventListener('change', reset);
+    deck.remove();
+  };
+}
