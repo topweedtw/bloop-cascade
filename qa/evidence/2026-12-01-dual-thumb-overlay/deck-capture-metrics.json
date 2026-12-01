@@ -1,0 +1,126 @@
+{
+  "mobile-endless": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "controlsRect": {
+      "x": 15,
+      "y": 612.5625,
+      "width": 360,
+      "height": 219.4375,
+      "top": 612.5625,
+      "right": 375,
+      "bottom": 832,
+      "left": 15
+    },
+    "boardRect": {
+      "x": 25,
+      "y": 69.78125,
+      "width": 242,
+      "height": 484,
+      "top": 69.78125,
+      "right": 267,
+      "bottom": 553.78125,
+      "left": 25
+    },
+    "horizontalScroll": false,
+    "controlsTop": 612.5625,
+    "controlsBottom": 832,
+    "controlsMinButtonHeight": 48,
+    "boardTop": 69.78125,
+    "boardBottom": 553.78125
+  },
+  "mobile-battle": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "controlsRect": {
+      "x": 20.859375,
+      "y": 663.203125,
+      "width": 348.28125,
+      "height": 168.796875,
+      "top": 663.203125,
+      "right": 369.140625,
+      "bottom": 832,
+      "left": 20.859375
+    },
+    "boardRect": {
+      "x": 44.390625,
+      "y": 305.3125,
+      "width": 203.21875,
+      "height": 406.4375,
+      "top": 305.3125,
+      "right": 247.609375,
+      "bottom": 711.75,
+      "left": 44.390625
+    },
+    "horizontalScroll": false,
+    "controlsTop": 663.203125,
+    "controlsBottom": 832,
+    "controlsMinButtonHeight": 48,
+    "boardTop": 305.3125,
+    "boardBottom": 711.75
+  },
+  "mobile-pop-default": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "controlsRect": {
+      "x": 15,
+      "y": 612.5625,
+      "width": 360,
+      "height": 219.4375,
+      "top": 612.5625,
+      "right": 375,
+      "bottom": 832,
+      "left": 15
+    },
+    "boardRect": {
+      "x": 25,
+      "y": 69.78125,
+      "width": 242,
+      "height": 484,
+      "top": 69.78125,
+      "right": 267,
+      "bottom": 553.78125,
+      "left": 25
+    },
+    "horizontalScroll": false,
+    "controlsTop": 612.5625,
+    "controlsBottom": 832,
+    "controlsMinButtonHeight": 48,
+    "boardTop": 69.78125,
+    "boardBottom": 553.78125
+  },
+  "mobile-pop-reduced": {
+    "scrollWidth": 390,
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "controlsRect": {
+      "x": 15,
+      "y": 612.5625,
+      "width": 360,
+      "height": 219.4375,
+      "top": 612.5625,
+      "right": 375,
+      "bottom": 832,
+      "left": 15
+    },
+    "boardRect": {
+      "x": 25,
+      "y": 69.78125,
+      "width": 242,
+      "height": 484,
+      "top": 69.78125,
+      "right": 267,
+      "bottom": 553.78125,
+      "left": 25
+    },
+    "horizontalScroll": false,
+    "controlsTop": 612.5625,
+    "controlsBottom": 832,
+    "controlsMinButtonHeight": 48,
+    "boardTop": 69.78125,
+    "boardBottom": 553.78125
+  }
+}

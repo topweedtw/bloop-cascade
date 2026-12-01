@@ -1,0 +1,57 @@
+{
+  "name": "drift-out-of-zone",
+  "events": [
+    {
+      "t": 0,
+      "type": "down",
+      "id": 1,
+      "x": 180,
+      "y": 700,
+      "target": "stick",
+      "zoneLeft": 15
+    },
+    {
+      "t": 0,
+      "type": "move",
+      "id": 1,
+      "x": 160,
+      "y": 700,
+      "target": "stick"
+    },
+    {
+      "t": 80,
+      "type": "move",
+      "id": 1,
+      "x": 20,
+      "y": 600,
+      "target": "other"
+    },
+    {
+      "t": 400,
+      "type": "up",
+      "id": 1,
+      "x": 20,
+      "y": 600,
+      "target": "other"
+    }
+  ],
+  "endT": 700,
+  "expect": [
+    {
+      "t": 0,
+      "intent": "left"
+    },
+    {
+      "t": 235,
+      "intent": "left"
+    },
+    {
+      "t": 300,
+      "intent": "left"
+    },
+    {
+      "t": 365,
+      "intent": "left"
+    }
+  ]
+}

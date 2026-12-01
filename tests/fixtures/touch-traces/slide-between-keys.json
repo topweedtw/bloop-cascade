@@ -1,0 +1,44 @@
+{
+  "name": "slide-between-keys",
+  "events": [
+    {
+      "t": 0,
+      "type": "down",
+      "id": 2,
+      "x": 255,
+      "y": 786,
+      "target": "ccw"
+    },
+    {
+      "t": 50,
+      "type": "move",
+      "id": 2,
+      "x": 337,
+      "y": 786,
+      "target": "cw"
+    },
+    {
+      "t": 250,
+      "type": "move",
+      "id": 2,
+      "x": 300,
+      "y": 710,
+      "target": "drop"
+    },
+    {
+      "t": 400,
+      "type": "up",
+      "id": 2,
+      "x": 337,
+      "y": 786,
+      "target": "cw"
+    }
+  ],
+  "endT": 700,
+  "expect": [
+    {
+      "t": 0,
+      "intent": "rotateCCW"
+    }
+  ]
+}

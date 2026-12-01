@@ -1,0 +1,134 @@
+{
+  "name": "third-finger-left",
+  "events": [
+    {
+      "t": 0,
+      "type": "down",
+      "id": 1,
+      "x": 100,
+      "y": 760,
+      "target": "stick",
+      "zoneLeft": 15
+    },
+    {
+      "t": 0,
+      "type": "move",
+      "id": 1,
+      "x": 80,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 40,
+      "type": "down",
+      "id": 2,
+      "x": 337,
+      "y": 786,
+      "target": "cw"
+    },
+    {
+      "t": 50,
+      "type": "down",
+      "id": 3,
+      "x": 130,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 60,
+      "type": "move",
+      "id": 3,
+      "x": 170,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 80,
+      "type": "up",
+      "id": 2,
+      "x": 337,
+      "y": 786,
+      "target": "cw"
+    },
+    {
+      "t": 200,
+      "type": "up",
+      "id": 1,
+      "x": 80,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 210,
+      "type": "move",
+      "id": 3,
+      "x": 100,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 240,
+      "type": "down",
+      "id": 4,
+      "x": 100,
+      "y": 760,
+      "target": "stick",
+      "zoneLeft": 15
+    },
+    {
+      "t": 240,
+      "type": "move",
+      "id": 4,
+      "x": 120,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 260,
+      "type": "move",
+      "id": 3,
+      "x": 160,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 430,
+      "type": "up",
+      "id": 4,
+      "x": 120,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 450,
+      "type": "move",
+      "id": 3,
+      "x": 80,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 500,
+      "type": "up",
+      "id": 3,
+      "x": 80,
+      "y": 760,
+      "target": "stick"
+    }
+  ],
+  "endT": 700,
+  "expect": [
+    {
+      "t": 0,
+      "intent": "left"
+    },
+    {
+      "t": 40,
+      "intent": "rotateCW"
+    },
+    {
+      "t": 240,
+      "intent": "right"
+    }
+  ]
+}

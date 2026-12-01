@@ -1,0 +1,88 @@
+{
+  "name": "two-fingers-right",
+  "events": [
+    {
+      "t": 0,
+      "type": "down",
+      "id": 2,
+      "x": 330,
+      "y": 780,
+      "target": "cw"
+    },
+    {
+      "t": 60,
+      "type": "down",
+      "id": 3,
+      "x": 350,
+      "y": 800,
+      "target": "cw"
+    },
+    {
+      "t": 90,
+      "type": "up",
+      "id": 2,
+      "x": 330,
+      "y": 780,
+      "target": "cw"
+    },
+    {
+      "t": 120,
+      "type": "down",
+      "id": 2,
+      "x": 330,
+      "y": 780,
+      "target": "cw"
+    },
+    {
+      "t": 150,
+      "type": "up",
+      "id": 3,
+      "x": 350,
+      "y": 800,
+      "target": "cw"
+    },
+    {
+      "t": 180,
+      "type": "down",
+      "id": 3,
+      "x": 350,
+      "y": 800,
+      "target": "cw"
+    },
+    {
+      "t": 220,
+      "type": "up",
+      "id": 2,
+      "x": 330,
+      "y": 780,
+      "target": "cw"
+    },
+    {
+      "t": 400,
+      "type": "up",
+      "id": 3,
+      "x": 350,
+      "y": 800,
+      "target": "cw"
+    }
+  ],
+  "endT": 700,
+  "expect": [
+    {
+      "t": 0,
+      "intent": "rotateCW"
+    },
+    {
+      "t": 60,
+      "intent": "rotateCW"
+    },
+    {
+      "t": 120,
+      "intent": "rotateCW"
+    },
+    {
+      "t": 180,
+      "intent": "rotateCW"
+    }
+  ]
+}

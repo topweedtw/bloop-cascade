@@ -1,0 +1,53 @@
+{
+  "name": "cancel-mid-hold",
+  "events": [
+    {
+      "t": 0,
+      "type": "down",
+      "id": 1,
+      "x": 100,
+      "y": 740,
+      "target": "stick",
+      "zoneLeft": 15
+    },
+    {
+      "t": 0,
+      "type": "move",
+      "id": 1,
+      "x": 100,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 200,
+      "type": "cancel",
+      "id": 1,
+      "x": 100,
+      "y": 760,
+      "target": "stick"
+    },
+    {
+      "t": 300,
+      "type": "move",
+      "id": 1,
+      "x": 100,
+      "y": 800,
+      "target": "stick"
+    },
+    {
+      "t": 500,
+      "type": "up",
+      "id": 1,
+      "x": 100,
+      "y": 800,
+      "target": "stick"
+    }
+  ],
+  "endT": 700,
+  "expect": [
+    {
+      "t": 0,
+      "intent": "softDrop"
+    }
+  ]
+}

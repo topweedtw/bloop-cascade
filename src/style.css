@@ -93,7 +93,7 @@ canvas#board { touch-action: none; }
   text-shadow: 2px 2px 0 #000;
 }
 .topbar button:hover, .controls button:hover, .overlay button:hover { filter: brightness(1.25); }
-.topbar button:active, .controls button:active, .overlay button:active { transform: translateY(2px); box-shadow: inset 0 3px 0 rgba(0, 0, 0, .6); filter: brightness(.9); }
+.topbar button:active, .controls button:active, .controls button[data-pressed], .overlay button:active { transform: translateY(2px); box-shadow: inset 0 3px 0 rgba(0, 0, 0, .6); filter: brightness(.9); }
 .topbar button { padding: .65rem .8rem; font-size: 10px; white-space: nowrap; }
 @media (max-width: 380px) { .topbar button { padding: .55rem .55rem; font-size: 9px; } }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: none; }
@@ -179,3 +179,75 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
   .game-shell[data-mode="battle"] .side .play-area { justify-self: start; }
   .game-shell[data-mode="battle"] .controls button { min-height: 56px; }
 }
+
+@media (max-width: 719px) {
+  .game-shell.has-deck { position: relative; grid-template-rows: auto 1fr; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .game-shell.has-deck .boards { align-content: start; }
+  .game-shell.has-deck[data-mode="battle"] .boards { justify-content: flex-start; }
+  nav.controls.has-deck {
+    --deckh: clamp(168px, 26dvh, 220px); display: block;
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; pointer-events: none;
+  }
+  .touch-deck {
+    height: var(--deckh); display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    background: transparent; pointer-events: none;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  .deck-stick { min-width: 0; touch-action: none; isolation: isolate; pointer-events: auto; background: rgba(0,0,0,.18); }
+  .controls.has-deck .deck-stick { outline: 1px solid rgba(240,200,120,.22); outline-offset: -1px; }
+  .deck-stick::before, .deck-stick::after {
+    content: ''; position: absolute; left: var(--origin-x, 50%); top: var(--origin-y, 50%); transform: translate(-50%, -50%);
+    width: 84px; height: min(84px, calc(var(--deckh) - 8px)); pointer-events: none;
+    clip-path: polygon(24% 0, 76% 0, 100% 24%, 100% 76%, 76% 100%, 24% 100%, 0 76%, 0 24%);
+  }
+  .deck-stick::before { background: var(--gold); }
+  .deck-stick::after { width: 80px; height: min(80px, calc(var(--deckh) - 12px)); background: #000; }
+  .controls.has-deck .deck-stick::before,
+  .controls.has-deck .deck-stick::after,
+  .controls.has-deck .deck-arrow { opacity: .35; }
+  .controls.has-deck .deck-stick[data-direction]::before,
+  .controls.has-deck .deck-stick[data-direction]::after,
+  .controls.has-deck .deck-stick[data-direction] .deck-arrow { opacity: .9; }
+  .deck-arrow { position: absolute; z-index: 1; color: #876437; pointer-events: none; font-size: 16px; }
+  .controls.has-deck .deck-stick:not([data-direction]) .deck-arrow { color: var(--gold); }
+  .deck-arrow-left { left: calc(var(--origin-x, 50%) - 34px); top: calc(var(--origin-y, 50%) - 8px); }
+  .deck-arrow-right { left: calc(var(--origin-x, 50%) + 18px); top: calc(var(--origin-y, 50%) - 8px); }
+  .deck-arrow-down { left: calc(var(--origin-x, 50%) - 8px); top: calc(var(--origin-y, 50%) + 12px); }
+  .deck-stick[data-direction="left"] .deck-arrow-left,
+  .deck-stick[data-direction="right"] .deck-arrow-right,
+  .deck-stick[data-direction="down"] .deck-arrow-down { color: var(--yellow); text-shadow: 0 0 4px var(--gold); }
+  .deck-knob, .deck-trail {
+    position: absolute; z-index: 2; width: 30px; height: 30px; transform: translate(-50%, -50%); pointer-events: none;
+    background: conic-gradient(from 45deg, #8a5a2a, #c8944a, #fff0b0, #f0c878, #8a5a2a);
+    border: 3px solid var(--gold-hi); box-shadow: inset 0 0 0 3px #a16d30;
+    clip-path: polygon(25% 0, 75% 0, 100% 25%, 100% 75%, 75% 100%, 25% 100%, 0 75%, 0 25%);
+  }
+  .deck-trail { z-index: 1; opacity: .3; }
+  .deck-trail + .deck-trail { opacity: .15; }
+  .deck-knob[hidden], .deck-trail[hidden] { display: none; }
+  .deck-buttons { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 48px 1fr; gap: 8px; }
+  .game-shell .controls.has-deck .deck-btn { min-width: 0; min-height: 44px; height: 100%; padding: 0; pointer-events: auto; opacity: .55; }
+  .game-shell .controls.has-deck .deck-btn[data-pressed],
+  .game-shell .controls.has-deck .deck-btn:active { opacity: .9; }
+  .deck-btn[data-zone="drop"] { grid-column: 1 / -1; }
+  .game-shell[data-mode="battle"] .controls.has-deck {
+    --deckh: max(104px, min(clamp(150px, 20dvh, 180px),
+      calc(var(--pbw) / 3 + 120px - (max(12px, env(safe-area-inset-top)) - 12px) - (max(12px, env(safe-area-inset-bottom)) - 12px))));
+  }
+}
+@media (max-width: 719px) and (max-height: 600px) {
+  nav.controls.has-deck { --deckh: clamp(120px, 26dvh, 220px); }
+  .game-shell[data-mode="battle"] .controls.has-deck {
+    --deckh: max(104px, min(clamp(104px, 18dvh, 180px),
+      calc(var(--pbw) / 3 + 120px - (max(12px, env(safe-area-inset-top)) - 12px) - (max(12px, env(safe-area-inset-bottom)) - 12px))));
+  }
+}
+@media (max-width: 719px) and (prefers-reduced-motion: reduce) {
+  .controls.has-deck .deck-stick:not([data-direction])::before,
+  .controls.has-deck .deck-stick:not([data-direction])::after,
+  .controls.has-deck .deck-stick:not([data-direction]) .deck-arrow,
+  .game-shell .controls.has-deck .deck-btn:not([data-pressed]):not(:active) { opacity: .6; }
+  .deck-trail { display: none; }
+}
+
+.game-shell.has-deck { touch-action: none; }
