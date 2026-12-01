@@ -238,7 +238,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: 
 @media (max-width: 719px) and (max-height: 600px) {
   nav.controls.has-deck { --deckh: clamp(120px, 26dvh, 220px); }
   .game-shell[data-mode="battle"] .controls.has-deck {
-    --deckh: max(104px, min(clamp(104px, 20dvh, 180px),
+    --deckh: max(104px, min(clamp(104px, 18dvh, 180px),
       calc(var(--pbw) / 3 + 120px - (max(12px, env(safe-area-inset-top)) - 12px) - (max(12px, env(safe-area-inset-bottom)) - 12px))));
   }
 }

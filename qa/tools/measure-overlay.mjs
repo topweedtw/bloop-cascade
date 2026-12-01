@@ -58,6 +58,33 @@ function intersection(a, b) {
 function containment(m) {
   return { deck: m.deck, overlays: m.overlays, pass: !!m.deck && m.overlays.some(o => m.deck.x >= o.x && m.deck.y >= o.y && m.deck.r <= o.r && m.deck.b <= o.b) };
 }
+async function inspectOverlay(page, selector, { tap }) {
+  const containmentResult = containment(await page.evaluate(measure));
+  const zones = Object.entries((await page.evaluate(measure)).zones);
+  const hits = [];
+  for (const [zone, rect] of zones) {
+    if (!rect) {
+      hits.push({ zone, pass: false, error: '缺少熱區' });
+      continue;
+    }
+    const x = rect.x + rect.w / 2, y = rect.y + rect.h / 2;
+    const hit = await page.evaluate(({ selector, x, y }) => {
+      const overlay = document.querySelector(selector);
+      const target = document.elementFromPoint(x, y);
+      return !!overlay && !overlay.hidden && !!target && overlay.contains(target);
+    }, { selector, x, y });
+    // 暫停遮罩點擊非 [data-menu] 處即繼續是既有設計；只驗證命中與 inert，不 tap。
+    if (tap && hit) await page.touchscreen.tap(x, y);
+    const blocked = await page.evaluate(selector => {
+      const overlay = document.querySelector(selector);
+      return !overlay.hidden && document.querySelector('nav.controls').inert
+        && !document.querySelector('.touch-deck [data-pressed], .deck-stick[data-direction]');
+    }, selector);
+    hits.push({ zone, hit, tapped: tap && hit, pass: hit && blocked });
+  }
+  const inert = await page.$eval('nav.controls', el => el.inert);
+  return { ...containmentResult, inert, hits, pass: containmentResult.pass && inert && hits.every(h => h.pass) };
+}
 function analyze(m) {
   const targets = { topbar: m.topbar, spawnRows: m.spawnRows, next: m.next, cpuNext: m.cpuNext, cpuBoard: m.cpuBoard };
   m.hud.forEach((r, i) => { targets[`hud${i}`] = r; });
@@ -122,7 +149,8 @@ try {
       await page.setViewport({ width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
       await page.goto(`${origin}/?seed=1${mode === 'buttons' ? '&controls=buttons' : ''}`, { waitUntil: 'networkidle0' });
       await page.evaluate(() => document.fonts.ready);
-      const menu = containment(await page.evaluate(measure));
+      const menu = mode === 'buttons' ? containment(await page.evaluate(measure))
+        : await inspectOverlay(page, '#mode-overlay', { tap: true });
       await page.click(`#mode-overlay [data-mode="${mode === 'buttons' ? 'endless' : mode}"]`);
       await delay(100);
       const m = await page.evaluate(measure);
@@ -137,13 +165,27 @@ try {
         if (opts.shots && width === 390) await shots(page, m, mode);
         await page.click('#pause');
         await page.waitForSelector('#pause-overlay', { visible: true });
-        m.overlayStates = { menu, pause: containment(await page.evaluate(measure)) };
+        m.overlayStates = { menu, pause: await inspectOverlay(page, '#pause-overlay', { tap: false }) };
         m.checks['選單遮罩包含 deck'] = menu.pass;
         m.checks['暫停遮罩包含 deck'] = m.overlayStates.pause.pass;
+        if (await page.$eval('#pause-overlay', el => !el.hidden)) {
+          await page.click('#pause-overlay [data-resume]');
+        }
+        m.checks['恢復遊玩後 controls 不為 inert'] = await page.$eval('nav.controls', el => !el.inert);
+        for (let drops = 0; drops < 60 && await page.$eval('#gameover-overlay', el => el.hidden); drops++) {
+          await page.keyboard.press('ArrowUp');
+          await delay(350);
+        }
+        if (await page.$eval('#gameover-overlay', el => el.hidden)) {
+          throw new Error('直落 60 次後仍未取得結算遮罩');
+        }
+        // 結算遮罩沒有點背景即動作的事件；維持四個熱區中心的 tap 檢查。
+        m.overlayStates.gameover = await inspectOverlay(page, '#gameover-overlay', { tap: true });
+        m.checks['結算遮罩包含 deck'] = m.overlayStates.gameover.pass;
       }
       m.pass = Object.values(m.checks).every(Boolean);
     } catch (error) {
-      results[name] = { ...results[name], pass: false, error: error.message };
+      results[name] = { ...results[name], pass: false, error: error.message, stack: error.stack?.split('\n').slice(0, 6).join('\n') };
     } finally {
       await context.close();
     }
@@ -153,7 +195,7 @@ try {
   }
   process.exitCode = Object.values(results).every(m => m.pass) ? 0 : 1;
 } catch (error) {
-  results.executionError = { pass: false, error: error.message };
+  results.executionError = { pass: false, error: error.message, stack: error.stack?.split('\n').slice(0, 6).join('\n') };
   process.exitCode = 1;
   console.error(`量測失敗：${error.message}`);
 } finally {
