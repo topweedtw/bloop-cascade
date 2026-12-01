@@ -107,7 +107,7 @@ try {
       if (r.width < 64 || r.height <= 0) throw new Error('觸控區尺寸不符');
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     };
-    return { a: center('.deck-stick'), b: center('[data-zone="cw"]') };
+    return { a: center('.deck-stick'), b: center('[data-zone="cw"]'), stickTop: document.querySelector('.deck-stick').getBoundingClientRect().top };
   })()`);
   const a = { ...points.a, id: 11 }, b = { ...points.b, id: 22 };
   const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
@@ -133,6 +133,11 @@ try {
     // CDP：touchEnd 不得帶 touchPoints；只放開 B 要送少了 B 的 touchMove。
     await touch('touchMove', [a]);
   }
+  // 沿用 A 的 route，拖到 zone 上緣外 48px，驗證透明容器上的 capture。
+  a.y = points.stickTop - 48;
+  await touch('touchMove', [a]);
+  await evaluate('true');
+  const outsideDirection = await evaluate(`document.querySelector('.deck-stick').dataset.direction`);
   await until(520);
   await touch('touchEnd', []);
   // 同一連線的 Runtime 命令作為 console 事件的排空屏障。
@@ -149,6 +154,7 @@ try {
     '兩指 id 不同': idA !== undefined && idsB.size > 0 && !idsB.has(idA),
     'A move 沒有混成 B': movesA.length >= 7 && movesA.every(e => e.id === idA) && events.filter(e => e.id === idA && e.type === 'down').length === 1,
     'B 按下期間 A 仍路由到 stick 左向': stickDirections.length === 3 && stickDirections.every(d => d === 'left'),
+    'A 拖出搖桿區仍收到移動且保有方向，放開後復位': idA !== undefined && a.y < points.stickTop - 40 && events.some(e => e.type === 'move' && e.id === idA && near(e.x, a.x) && near(e.y, a.y)) && typeof outsideDirection === 'string' && outsideDirection.length > 0 && await evaluate(`document.querySelector('.deck-stick').dataset.direction === undefined`),
     '放開後 stick 復位': await evaluate(`document.querySelector('.deck-stick').dataset.direction === undefined`),
     '兩指皆正常放開': events.filter(e => e.type === 'up' && e.id === idA).length === 1 && events.filter(e => e.type === 'up' && idsB.has(e.id)).length === 3 && !events.some(e => e.type === 'cancel'),
   };
