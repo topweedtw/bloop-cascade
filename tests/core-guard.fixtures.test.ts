@@ -350,6 +350,38 @@ const ROUND1_MUST_PASS: readonly Case[] = [
   { name: '[brief] typeof Math (runtime typeof of Math is harmless)', code: "export const t = typeof Math === 'object';\n" },
 ];
 
+// Round 2 (GPT Sol): non-clock Date members and ES lib references are legal; Date members that
+// call Date or reach a constructor, and non-ES lib / types references, stay forbidden.
+const ROUND2_MUST_BLOCK: readonly Case[] = [
+  { name: '[gpt r2] Date.prototype.constructor()', code: 'export const t = Date.prototype.constructor();\n' },
+  { name: "[gpt r2] Date.constructor('return 1')", code: "export const f = Date.constructor('return 1');\n" },
+  { name: '[gpt r2] const { constructor: C } = Date', code: 'const { constructor: C } = Date;\nexport const f = C;\n' },
+  { name: "[r2] Date['constructor']", code: "export const f = Date['constructor'];\n" },
+  { name: "[r2] Date.prototype['constructor']", code: "export const D = Date.prototype['constructor'];\n" },
+  { name: '[r2] new globalThis.Date.prototype.constructor()', code: 'export const d = new globalThis.Date.prototype.constructor();\n' },
+  { name: '[r2] const { prototype: { constructor: D } } = Date', code: 'const { prototype: { constructor: D } } = Date;\nexport const d = new D();\n' },
+  { name: '[r2] const { constructor: D } = Date.prototype', code: 'const { constructor: D } = Date.prototype;\nexport const d = new D();\n' },
+  { name: '[r2] Date.prototype[k] (dynamic key)', code: "export const f = (k: string) => (Date.prototype as any)[k];\n" },
+  { name: '[gpt r2] /// <reference lib="dom" />', code: '/// <reference lib="dom" />\nexport const a = 1;\n' },
+  { name: '[gpt r2] /// <reference lib="dom.iterable" />', code: '/// <reference lib="dom.iterable" />\nexport const a = 1;\n' },
+  { name: '[gpt r2] /// <reference lib="webworker" />', code: '/// <reference lib="webworker" />\nexport const a = 1;\n' },
+  { name: '[r2] /// <reference lib="scripthost" />', code: '/// <reference lib="scripthost" />\nexport const a = 1;\n' },
+  { name: '[gpt r2] /// <reference types="vite/client" />', code: '/// <reference types="vite/client" />\nexport const a = 1;\n' },
+];
+
+const ROUND2_MUST_PASS: readonly Case[] = [
+  { name: '[gpt r2] Date.prototype', code: 'export const p = Date.prototype;\n' },
+  { name: '[gpt r2] Date.name', code: 'export const n = Date.name;\n' },
+  { name: '[gpt r2] Date.length', code: 'export const n = Date.length;\n' },
+  { name: '[gpt r2] Date.toString()', code: 'export const s = Date.toString();\n' },
+  { name: '[gpt r2] const { name } = Date', code: 'const { name } = Date;\nexport const n = name;\n' },
+  { name: '[r2] const { prototype } = Date', code: 'const { prototype } = Date;\nexport const p = prototype;\n' },
+  { name: '[r2] Date.prototype.getTime.call(d)', code: 'export const ms = (d: Date) => Date.prototype.getTime.call(d);\n' },
+  { name: '[gpt r2] /// <reference lib="es2022" />', code: '/// <reference lib="es2022" />\nexport const x = Math.PI;\n' },
+  { name: '[gpt r2] /// <reference lib="esnext.array" />', code: '/// <reference lib="esnext.array" />\nexport const a = 1;\n' },
+  { name: '[r2] /// <reference lib="es5" /> and lib="es2015.iterable"', code: '/// <reference lib="es5" />\n/// <reference lib="es2015.iterable" />\nexport const a = 1;\n' },
+];
+
 describe('core guard fixtures', () => {
   it('treats the virtual repo context (core files + DOM-using src/ui files) as clean', () => {
     expect(findCoreViolations(CONTEXT)).toEqual([]);
@@ -363,6 +395,12 @@ describe('core guard fixtures', () => {
 
   describe('round-1 review: must be blocked', () => {
     it.each(ROUND1_MUST_BLOCK)('$name', ({ code }) => {
+      expect(check(code), `expected a violation for:\n${code}`).not.toEqual([]);
+    });
+  });
+
+  describe('round-2 review: must be blocked', () => {
+    it.each(ROUND2_MUST_BLOCK)('$name', ({ code }) => {
       expect(check(code), `expected a violation for:\n${code}`).not.toEqual([]);
     });
   });
@@ -398,6 +436,12 @@ describe('core guard fixtures', () => {
 
   describe('round-1 review: must pass', () => {
     it.each(ROUND1_MUST_PASS)('$name', ({ code }) => {
+      expect(check(code), `expected no violation for:\n${code}`).toEqual([]);
+    });
+  });
+
+  describe('round-2 review: must pass', () => {
+    it.each(ROUND2_MUST_PASS)('$name', ({ code }) => {
       expect(check(code), `expected no violation for:\n${code}`).toEqual([]);
     });
   });
