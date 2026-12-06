@@ -107,7 +107,7 @@ describe('repository architectural and IP invariants', () => {
       write('src/ui/__review_target.ts', "console.log('REVIEW_OUTSIDE_CORE', Math.random());\nexport {};\n");
       fs.symlinkSync('../ui/__review_linksource.ts', path.join(root, 'src/core/__review_link.ts'));
       fs.symlinkSync('../ui', path.join(root, 'src/core/uidir'));
-      fs.symlinkSync('../../ui/__review_target.ts', path.join(root, 'src/core/uidir2.ts'));
+      fs.symlinkSync('../ui/__review_target.ts', path.join(root, 'src/core/uidir2.ts'));
       fs.mkdirSync(path.join(root, 'src/core/sub'));
       fs.symlinkSync('../../ui/__review_target.ts', path.join(root, 'src/core/sub/deep.ts'));
       fs.symlinkSync('./missing.ts', path.join(root, 'src/core/dangling.ts'));
@@ -119,8 +119,8 @@ describe('repository architectural and IP invariants', () => {
         expect.stringMatching(/^src\/core\/__review_link\.ts: forbidden symlink leaving src\/core\/ \(real path src\/ui\/__review_linksource\.ts\)/),
         expect.stringMatching(/^src\/core\/dangling\.ts: forbidden symlink leaving src\/core\/ \(cannot be resolved\)/),
         expect.stringMatching(/^src\/core\/sub\/deep\.ts: forbidden symlink leaving src\/core\/ \(real path src\/ui\/__review_target\.ts\)/),
-        expect.stringMatching(/^src\/core\/uidir: forbidden symlink leaving src\/core\/ \(real path src\/ui\)/),
         expect.stringMatching(/^src\/core\/uidir2\.ts: forbidden symlink leaving src\/core\/ \(real path src\/ui\/__review_target\.ts\)/),
+        expect.stringMatching(/^src\/core\/uidir: forbidden symlink leaving src\/core\/ \(real path src\/ui\)/),
       ]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

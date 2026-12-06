@@ -23,6 +23,14 @@
  *    overloads, types and the like; a const enum instantiates it (kept under `isolatedModules`).
  *    Any runtime declaration (var/let/const/function/class/enum/parameter/import/instantiated namespace/
  *    `import X = ...`) is local. Lib SourceFiles are cached per process.
+ *    Type positions: type nodes, interfaces, type aliases, type arguments and the expression of
+ *    `implements` / interface `extends`. The expression of class `extends` and of an instantiation
+ *    expression (`f<string>`, `(class<T> {})<number>`, also a value-transparent wrapper) is a value.
+ *    Erased type references are not value reads either: `export default X` (bare identifier) and
+ *    the leftmost name of `import A = X.b.c`, when `X` only has non-ambient type-only declarations
+ *    in the same file (interface, type alias, uninstantiated namespace; esbuild emits nothing).
+ *    For `import A = ...` the declaration must also not be exported, its target must have no value
+ *    and `A` must only be used in type positions; otherwise esbuild emits `const A = X.b.c`.
  * 2. Escape analysis instead of alias tracking. The global `Math`, `Date` and the global object
  *    (`globalThis` / `self` / `global` / `frames` / `top` / `parent`, including
  *    `globalThis.globalThis...`) may only be used as
@@ -76,7 +84,10 @@
  * member reads and variable destructuring of it are checked. `import.meta` may be aliased or
  * destructured (`const meta = import.meta; meta.glob(...)`); only direct `import.meta.<key>`
  * reads are checked (round-2 review could not confirm that Vite expands the aliased form).
- * Accepted false positives (rare in src/core/): `x.constructor === Date` and `'floor' in Math`
+ * Accepted false positives (rare in src/core/): `import A = X.b; import B = A.c` with a type-only
+ * namespace `X` (only direct aliases of a local type-only namespace are accepted), and
+ * `export default X` / `import A = X.b` where `X` is ambient (`declare namespace X`,
+ * `declare global { interface X {} }`); `x.constructor === Date` and `'floor' in Math`
  * (Math/Date as a comparison / `in` operand is an escape); lowercase intrinsic `.tsx` tags such as
  * `<window />` (read as the global). A re-export chain through `export type { X as Math }` in a
  * barrel file is resolved to the aliased value symbol (counts as local); tsc rejects its value use
@@ -216,14 +227,18 @@ function createProgram(files: SourceFiles): ts.Program {
 // Shared syntax helpers
 // ---------------------------------------------------------------------------------------------
 
-/** Inner expression of a value-transparent wrapper (`(x)`, `x as T`, `x satisfies T`, `x!`, `<T>x`, `(a, x)`). */
+/**
+ * Inner expression of a value-transparent wrapper (`(x)`, `x as T`, `x satisfies T`, `x!`, `<T>x`,
+ * `(a, x)`, instantiation expression `x<T>`).
+ */
 function wrappedExpression(node: ts.Node): ts.Expression | undefined {
   if (
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||
     ts.isSatisfiesExpression(node) ||
     ts.isNonNullExpression(node) ||
-    ts.isTypeAssertionExpression(node)
+    ts.isTypeAssertionExpression(node) ||
+    (ts.isExpressionWithTypeArguments(node) && !ts.isHeritageClause(node.parent))
   ) {
     return node.expression;
   }
@@ -306,9 +321,23 @@ function isImportAliasDeclaration(decl: ts.Declaration): boolean {
   return ts.isImportClause(decl) || ts.isImportSpecifier(decl) || ts.isNamespaceImport(decl) || ts.isImportEqualsDeclaration(decl);
 }
 
+/** The `import A = X.b.c` whose entity name starts with `id` (`X`), if any. */
+function importEqualsOf(id: ts.Identifier): ts.ImportEqualsDeclaration | undefined {
+  let n: ts.Node = id;
+  while (ts.isQualifiedName(n.parent) && n.parent.left === n) n = n.parent;
+  const p = n.parent;
+  return ts.isImportEqualsDeclaration(p) && p.moduleReference === n ? p : undefined;
+}
+
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
   visit(node);
   ts.forEachChild(node, child => walk(child, visit));
+}
+
+/** True for `implements X` / interface `extends X` (type positions), false for class `extends` and instantiation expressions. */
+function isTypeHeritage(node: ts.ExpressionWithTypeArguments): boolean {
+  const clause = node.parent;
+  return ts.isHeritageClause(clause) && !(clause.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(clause.parent));
 }
 
 /** True when the node sits in a type-only position (no runtime value is read). */
@@ -316,9 +345,12 @@ function inTypePosition(node: ts.Node): boolean {
   for (let n: ts.Node = node; n.parent; n = n.parent) {
     const p = n.parent;
     if (ts.isExpressionWithTypeArguments(p)) {
-      // `class A extends B` evaluates B at runtime; `implements` / interface `extends` do not.
-      const clause = p.parent;
-      return !(ts.isHeritageClause(clause) && clause.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(clause.parent));
+      // Type arguments are erased. The expression is a type in `implements` / interface `extends`;
+      // it is evaluated at runtime in `class A extends B` and in an instantiation expression
+      // (`f<string>`, `(class<T> {})<number>`), so the walk goes on (p is itself a TypeNode).
+      if (p.expression !== n) return true;
+      if (isTypeHeritage(p)) return true;
+      continue;
     }
     if (ts.isTypeNode(p) || ts.isInterfaceDeclaration(p) || ts.isTypeAliasDeclaration(p)) return true;
   }
@@ -400,7 +432,62 @@ class FileAnalysis {
     const named = p as { name?: ts.Node; propertyName?: ts.Node; label?: ts.Node };
     if (named.name === id || named.propertyName === id || named.label === id) return null;
     if (inTypePosition(id)) return null;
-    return this.checker.getSymbolAtLocation(id);
+    const symbol = this.checker.getSymbolAtLocation(id);
+    if (this.isErasedTypeReference(id, symbol)) return null;
+    return symbol;
+  }
+
+  /**
+   * True when `id` names a local type-only declaration in a position that esbuild erases:
+   * `export default X` (bare identifier), or the leftmost name of an erased `import A = X.b.c`
+   * (see isErasedImportEquals).
+   */
+  private isErasedTypeReference(id: ts.Identifier, symbol: ts.Symbol | undefined): boolean {
+    const p = id.parent;
+    if (ts.isExportAssignment(p) && !p.isExportEquals && p.expression === id) return this.isLocalTypeOnly(symbol);
+    const decl = importEqualsOf(id);
+    return !!decl && this.isLocalTypeOnly(symbol) && this.isErasedImportEquals(decl);
+  }
+
+  /**
+   * True when the symbol only has type meanings (no value, not an import alias) and every
+   * declaration is a non-ambient, erased declaration in this file (interface, type alias,
+   * uninstantiated namespace). esbuild only knows declarations of the file it compiles.
+   */
+  private isLocalTypeOnly(symbol: ts.Symbol | undefined): boolean {
+    if (!symbol || symbol.flags & (ts.SymbolFlags.Value | ts.SymbolFlags.Alias)) return false;
+    const decls = symbol.declarations ?? [];
+    return decls.length > 0 && decls.every(d => d.getSourceFile() === this.sf && !isAmbient(d) && !declaresRuntimeValue(d));
+  }
+
+  /**
+   * True when esbuild drops `import A = X.b.c`: it is not exported, its target has no value, and
+   * `A` is only used in type positions (a value use compiles to `const A = X.b.c`). Any other use
+   * of `A` (value, `export { A }`, `export default A`, another `import B = A.x`) keeps it.
+   */
+  private isErasedImportEquals(decl: ts.ImportEqualsDeclaration): boolean {
+    if (ts.getModifiers(decl)?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) return false;
+    const alias = this.checker.getSymbolAtLocation(decl.name);
+    if (!alias || this.checker.getAliasedSymbol(alias).flags & ts.SymbolFlags.Value) return false;
+    const name = decl.name.text;
+    let erased = true;
+    walk(this.sf, node => {
+      if (!erased || !ts.isIdentifier(node) || node === decl.name || node.text !== name) return;
+      const p = node.parent;
+      if ((ts.isPropertyAccessExpression(p) && p.name === node) || (ts.isQualifiedName(p) && p.right === node)) return;
+      if (inTypePosition(node) && !importEqualsOf(node)) return;
+      let target: ts.Symbol | undefined;
+      if (ts.isExportSpecifier(p)) {
+        if (p.isTypeOnly || p.parent.parent.isTypeOnly || p.parent.parent.moduleSpecifier) return;
+        target = this.checker.getExportSpecifierLocalTargetSymbol(p);
+      } else if (ts.isShorthandPropertyAssignment(p) && p.name === node) {
+        target = this.checker.getShorthandAssignmentValueSymbol(p);
+      } else {
+        target = this.checker.getSymbolAtLocation(node);
+      }
+      if (target === undefined || target === alias) erased = false;
+    });
+    return erased;
   }
 
   /** True when the symbol (as resolved by the binder) is a runtime global rather than a local declaration. */

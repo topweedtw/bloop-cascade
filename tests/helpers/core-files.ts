@@ -14,7 +14,7 @@ const CORE_SOURCE_EXTENSION = /\.(ts|tsx|mts|cts)$/;
 /**
  * Every file below `dir`, recursively, including dot files and dot directories, as posix paths
  * relative to `root`. Symbolic links are listed as entries and never followed, so a linked
- * directory shows up as a (non-TypeScript) file instead of being skipped.
+ * directory shows up as an entry instead of being skipped (collectCoreFiles checks its real path).
  */
 export function listFiles(root: string, dir: string): string[] {
   const files: string[] = [];
@@ -30,19 +30,52 @@ export function listFiles(root: string, dir: string): string[] {
 }
 
 export interface CoreFiles {
-  /** `.ts/.tsx/.mts/.cts` files under src/core/, keyed by repo-relative posix path. */
+  /**
+   * `.ts/.tsx/.mts/.cts` files under src/core/, keyed by repo-relative posix path. A symbolic link
+   * that stays inside src/core/ is keyed by its real path (tsc, Vite and Node ESM resolve its
+   * relative imports from there), so it is analysed once, at the location that is actually loaded.
+   */
   readonly sources: Record<string, string>;
-  /** Every other file under src/core/ (JavaScript, assets, ...). */
+  /** Every other file under src/core/ (JavaScript, assets, ...), by real path. */
   readonly others: readonly string[];
+  /** Symbolic links under src/core/ whose real path leaves src/core/ (or cannot be resolved). */
+  readonly violations: readonly string[];
 }
 
-/** Reads src/core/ below `repoRoot`. */
+const FIX_SYMLINK =
+  'tsc, Vite and Node ESM load a linked file from its real path and resolve its imports from there; keep the file itself in src/core/.';
+
+function toPosix(p: string): string {
+  return p.split(path.sep).join('/');
+}
+
+/**
+ * Reads src/core/ below `repoRoot`. Every entry is mapped to its real path (relative to the real
+ * repo root): a symbolic link (file or directory) whose real path leaves src/core/ is a violation
+ * and is not read; a link that stays inside src/core/ is not followed, because its target is
+ * already collected under its real path.
+ */
 export function collectCoreFiles(repoRoot: string): CoreFiles {
   const sources: Record<string, string> = {};
-  const others: string[] = [];
+  const others = new Set<string>();
+  const violations: string[] = [];
+  const realRoot = fs.realpathSync(repoRoot);
   for (const file of listFiles(repoRoot, 'src/core')) {
-    if (CORE_SOURCE_EXTENSION.test(file)) sources[file] = fs.readFileSync(path.join(repoRoot, file), 'utf8');
-    else others.push(file);
+    const abs = path.join(repoRoot, file);
+    let real: string;
+    try {
+      real = toPosix(path.relative(realRoot, fs.realpathSync(abs)));
+    } catch {
+      violations.push(`${file}: forbidden symlink leaving src/core/ (cannot be resolved) — ${FIX_SYMLINK}`);
+      continue;
+    }
+    if (!real.startsWith('src/core/')) {
+      violations.push(`${file}: forbidden symlink leaving src/core/ (real path ${real}) — ${FIX_SYMLINK}`);
+      continue;
+    }
+    if (fs.statSync(abs).isDirectory()) continue; // a link to a src/core/ directory: walked at its real path
+    if (CORE_SOURCE_EXTENSION.test(real)) sources[real] = fs.readFileSync(abs, 'utf8');
+    else others.add(real);
   }
-  return { sources, others };
+  return { sources, others: [...others].sort(), violations };
 }
