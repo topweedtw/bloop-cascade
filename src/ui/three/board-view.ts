@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { GameState, PairColors } from '../../core';
-import type { BoardRenderer, PopAnimation } from '../renderer-types';
+import { POP_DURATION_MS, type BoardRenderer, type PopAnimation } from '../renderer-types';
 import { CanvasRenderer } from '../renderer';
 import { MaterialCache } from './materials';
 import { BlobLayers } from './blobs';
@@ -12,6 +12,7 @@ export function isWebGLAvailable(): boolean {
   try { const canvas = document.createElement('canvas'); return !!(canvas.getContext('webgl2') || canvas.getContext('webgl')); } catch { return false; }
 }
 export class ThreeRenderer implements BoardRenderer {
+  readonly cellUnits = BOARD_WIDTH;
   private readonly renderer!: T.WebGLRenderer;
   private readonly scene = new T.Scene();
   private readonly camera = new T.PerspectiveCamera(22, 1, 0.1, 150);
@@ -42,7 +43,7 @@ export class ThreeRenderer implements BoardRenderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); this.renderer.setSize(width, height, false);
     this.particles.resize(width / BOARD_WIDTH);
     this.camera.aspect = width / height;
-    // Width is calibrated at the grid plane, preserving the input's 6.84-unit pitch.
+    // Width is calibrated at the grid plane (BOARD_WIDTH units).
     this.distance = cameraDistance(BOARD_WIDTH, 0, this.camera.aspect);
     this.camera.position.set(0, this.distance * Math.sin(TILT), this.distance * Math.cos(TILT));
     this.camera.lookAt(0, 0, 0); this.camera.updateProjectionMatrix();
@@ -50,7 +51,7 @@ export class ThreeRenderer implements BoardRenderer {
   draw(state: GameState, animation: PopAnimation | null, now: number): void {
     if (this.disposed) return;
     const board = animation ? animation.board : state.board;
-    const progress = animation ? Math.max(0, Math.min(1, (now - animation.startedAt) / 300)) : 0;
+    const progress = animation ? Math.max(0, Math.min(1, (now - animation.startedAt) / POP_DURATION_MS)) : 0;
     if (animation !== this.animation) {
       this.popped.fill(0);
       if (animation) {

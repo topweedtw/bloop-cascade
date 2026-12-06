@@ -1,6 +1,6 @@
-import type { Board, Pair } from '../../core';
+import { HEIGHT, VISIBLE_ROWS, WIDTH, type Board, type Pair } from '../../core';
 export const FRAME_MARGIN = 0.42;
-export const BOARD_WIDTH = 6 + 2 * FRAME_MARGIN;
+export const BOARD_WIDTH = WIDTH + 2 * FRAME_MARGIN;
 export const TILT = 7 * Math.PI / 180;
 export function worldX(x: number): number { return x - 2.5; }
 export function worldY(y: number): number { return 6.5 - y; }
@@ -13,9 +13,9 @@ export function childDY(pair: Pair): number { return pair.orientation === 'down'
 export function ghostDrop(board: Board, pair: Pair): number {
   const cx = pair.x + childDX(pair), cy = pair.y + childDY(pair);
   let drop = 0;
-  while (pair.y + drop + 1 < 13 && cy + drop + 1 < 13) {
+  while (pair.y + drop + 1 < HEIGHT && cy + drop + 1 < HEIGHT) {
     const py = pair.y + drop + 1, ny = cy + drop + 1;
-    if (pair.x < 0 || pair.x >= 6 || cx < 0 || cx >= 6) break;
+    if (pair.x < 0 || pair.x >= WIDTH || cx < 0 || cx >= WIDTH) break;
     if ((py >= 0 && board[py]![pair.x] !== null) || (ny >= 0 && board[ny]![cx] !== null)) break;
     drop++;
   }
@@ -24,11 +24,11 @@ export function ghostDrop(board: Board, pair: Pair): number {
 /** Packed x, y, color, axis (0 horizontal, 1 vertical). Capacity: 131 * 4. */
 export function enumerateBridges(board: Board, out: Float32Array): number {
   let count = 0;
-  for (let y = 1; y <= 12; y++) for (let x = 0; x < 6; x++) {
+  for (let y = 1; y <= VISIBLE_ROWS; y++) for (let x = 0; x < WIDTH; x++) {
     const color = board[y]![x];
     if (typeof color !== 'number') continue;
     for (let axis = 0; axis < 2; axis++) {
-      if ((axis === 0 && x === 5) || (axis === 1 && y === 12)) continue;
+      if ((axis === 0 && x === WIDTH - 1) || (axis === 1 && y === VISIBLE_ROWS)) continue;
       if (board[y + axis]![x + 1 - axis] !== color) continue;
       const i = count++ * 4;
       out[i] = x; out[i + 1] = y; out[i + 2] = color; out[i + 3] = axis;

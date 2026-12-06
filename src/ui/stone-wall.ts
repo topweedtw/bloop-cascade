@@ -8,6 +8,8 @@
  * so the tile repeats without a visible seam.
  */
 
+import { createRng } from '../core';
+
 export const STONE_SIZE = 128;
 
 /** Palette indices used by `stoneIndices`. */
@@ -33,18 +35,6 @@ const MIN_BLOCK = 23;
 const MAX_BLOCK = 46;
 const STROKE_PERIOD = 7;
 
-/** Small deterministic PRNG (mulberry32) so the texture is identical on every start. */
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** Block widths for one band: they sum to exactly STONE_SIZE and none is below MIN_BLOCK. */
 function bandWidths(random: () => number): number[] {
   const widths: number[] = [];
@@ -66,7 +56,8 @@ function bandWidths(random: () => number): number[] {
 
 /** Palette index (see `STONE`) for every pixel of the tile, row-major, STONE_SIZE x STONE_SIZE. */
 export function stoneIndices(seed = 0x57a11): Uint8Array {
-  const random = rng(seed);
+  const prng = createRng(seed);
+  const random = (): number => prng.next();
   const out = new Uint8Array(STONE_SIZE * STONE_SIZE);
   let bandTop = 0;
   BAND_HEIGHTS.forEach(bandHeight => {
