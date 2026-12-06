@@ -535,6 +535,122 @@ const ROUND3_REFERENCE_MUST_BLOCK: readonly Case[] = [
 /** Core keys with a JavaScript extension cannot be type-checked, so the guard must report them (not throw). */
 const JS_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs'] as const;
 
+// Round 4 (GPT + Gemini): WHATWG URL parsing (native ESM) strips tab / LF / CR from a specifier
+// before resolving it, so `./.\t./ui/x.ts` loads `../ui/x.ts` while posix joining (and tsc) keep
+// `.\t.` as a plain directory name. ASCII control characters in the path part are rejected.
+/** [escape as written in TS source, label] for the URL-stripped control characters. */
+const URL_STRIPPED_CONTROLS: readonly (readonly [string, string])[] = [
+  ['\\t', 'tab'],
+  ['\\n', 'LF'],
+  ['\\r', 'CR'],
+];
+
+const ROUND4_MUST_BLOCK: readonly Case[] = [
+  ...URL_STRIPPED_CONTROLS.flatMap(([esc, label]) => [
+    { name: `[gpt r4 #1] import './..${esc}/ui/pacing.ts' (${label})`, code: `import './..${esc}/ui/pacing.ts';\n` },
+    { name: `[gem r4 #1] import './.${esc}./ui/pacing.ts' (${label})`, code: `import './.${esc}./ui/pacing.ts';\n` },
+    {
+      name: `[gem r4 #1] import from './.${esc}./ui/pacing.ts?/../../../../core/rng' (${label})`,
+      code: `import * as p from './.${esc}./ui/pacing.ts?/../../../../core/rng';\nexport const a = p;\n`,
+    },
+    {
+      name: `[gem r4 #1] import from './.${esc}./ui/pacing.ts#/../../../../core/rng' (${label})`,
+      code: `import * as h from './.${esc}./ui/pacing.ts#/../../../../core/rng';\nexport const a = h;\n`,
+    },
+  ]),
+  { name: "[gem r4 #1] import('./.\\t./ui/pacing.ts?/../../../../core/rng')", code: "export const dyn = () => import('./.\\t./ui/pacing.ts?/../../../../core/rng');\n" },
+  { name: "[r4] export * from './.\\t./ui/pacing'", code: "export * from './.\\t./ui/pacing';\n" },
+  { name: "[r4] require('./.\\t./ui/pacing')", code: "export const ui = require('./.\\t./ui/pacing');\n" },
+  { name: "[r4] import './sub/.\\t./.\\n./ui/pacing.ts'", code: "import './sub/.\\t./.\\n./ui/pacing.ts';\n" },
+  { name: '[r4] raw tab character (not an escape) in the path', code: "import './.\t./ui/pacing.ts';\n" },
+  { name: "[r4] import './.\\u0009./ui/pacing.ts' (unicode escape)", code: "import './.\\u0009./ui/pacing.ts';\n" },
+  // Any ASCII control character in the path part is rejected, even inside src/core/
+  { name: "[r4] import './r\\x00ng' (NUL)", code: "import './r\\x00ng';\n" },
+  { name: "[r4] import './rng\\x1f' (US)", code: "import './rng\\x1f';\n" },
+  { name: "[r4] import './rng\\x7f' (DEL)", code: "import './rng\\x7f';\n" },
+  { name: "[r4] import './rn\\tg' (tab inside src/core/)", code: "import './rn\\tg';\n" },
+  { name: '[r4] /// <reference path> with a tab', code: '/// <reference path=".\t./ui/pacing.ts" />\nexport const a = 1;\n' },
+];
+
+const ROUND4_CONTROL_MUST_PASS: readonly Case[] = [
+  { name: "[r4] import raw from './rng.ts?raw' still legal", code: "import raw from './rng.ts?raw';\nexport const r = raw;\n" },
+  { name: "[r4] import raw from './rng.ts?raw&v=%2e%2e' still legal", code: "import raw from './rng.ts?raw&v=%2e%2e';\nexport const r = raw;\n" },
+  { name: "[r4] import from './sub/x' and '../core/rng' still legal", code: "import { x } from './sub/x';\nimport { SeededRng } from '../core/rng';\nexport const v = [x, SeededRng];\n" },
+  { name: "[r4] import('./rng.ts#hash') still legal", code: "export const r = () => import('./rng.ts#hash');\n" },
+];
+
+/** Type-only declarations that a core file can merge with a local value of the same name. */
+const ROUND4_TYPES_FILE = 'src/core/r4-types.ts';
+const ROUND4_TYPES = [
+  'export interface location { readonly v: number }',
+  'export interface performance { readonly v: number }',
+  'export interface window { readonly v: number }',
+  'export interface Math { random(): number }',
+  'export interface Date { readonly v: number }',
+  'export interface top { readonly v: number }',
+  'export interface require { readonly v: number }',
+  'export interface setTimeout { readonly v: number }',
+  'export default interface DefaultTimer { readonly v: number }',
+  '',
+].join('\n');
+
+function checkWithTypes(code: string): string[] {
+  return findCoreViolations({ ...CONTEXT, [ROUND4_TYPES_FILE]: ROUND4_TYPES, [FIXTURE]: code });
+}
+
+const TYPE_MERGE_NAMES = ['location', 'performance', 'window', 'Date', 'top', 'require', 'setTimeout'] as const;
+
+const ROUND4_TYPE_MERGE_MUST_PASS: readonly Case[] = [
+  // Gemini r4 #2: `import type` only adds a type meaning; the local value shadows the global
+  ...TYPE_MERGE_NAMES.flatMap(name => [
+    { name: `[gem r4 #2] import type { ${name} } + const ${name}`, code: `import type { ${name} } from './r4-types';\nconst ${name}: ${name} = { v: 1 };\nexport const r = ${name}.v;\n` },
+    { name: `[gem r4 #2] import type { ${name} } + let ${name}`, code: `import type { ${name} } from './r4-types';\nlet ${name}: ${name} = { v: 1 };\n${name} = { v: ${name}.v + 1 };\nexport const r = ${name}.v;\n` },
+    { name: `[gem r4 #2] import type { ${name} } + var ${name}`, code: `import type { ${name} } from './r4-types';\nvar ${name}: ${name} = { v: 1 };\nexport const r = ${name}.v;\n` },
+    { name: `[gem r4 #2] import type { ${name} } + function ${name}()`, code: `import type { ${name} } from './r4-types';\nfunction ${name}(): ${name} { return { v: 1 }; }\nexport const r = ${name}().v;\n` },
+    { name: `[gem r4 #2] import type { ${name} } + namespace ${name}`, code: `import type { ${name} } from './r4-types';\nnamespace ${name} { export const v = 1; }\nexport const r = ${name}.v;\n` },
+    { name: `[gem r4 #2] import type { ${name} } + const ${name} + export { ${name} }`, code: `import type { ${name} } from './r4-types';\nconst ${name}: ${name} = { v: 1 };\nexport { ${name} };\n` },
+    { name: `[gem r4 #2] import type { ${name} } + const ${name} + { ${name} } shorthand`, code: `import type { ${name} } from './r4-types';\nconst ${name}: ${name} = { v: 1 };\nexport const o = { ${name} };\n` },
+  ]),
+  { name: '[gem r4 #2] import type { Math } + const Math + Math.random()', code: "import type { Math } from './r4-types';\nconst Math: Math = { random: () => 4 };\nexport const r = Math.random();\n" },
+  { name: '[gem r4 #2] import type { Math } + const Math + export { Math }', code: "import type { Math } from './r4-types';\nconst Math: Math = { random: () => 4 };\nexport { Math };\n" },
+  { name: '[gem r4 #2] import type { Date } + namespace Date { now } + Date.now()', code: "import type { Date } from './r4-types';\nnamespace Date { export const now = (): number => 0; }\nexport const t = Date.now();\n" },
+  { name: '[gem r4 #2] import { type require } + function require()', code: "import { type require } from './r4-types';\nfunction require(s: string): require { return { v: s.length }; }\nexport const n = require('abc').v;\n" },
+  { name: '[gem r4 #2] import type setTimeout (default) + const setTimeout', code: "import type setTimeout from './r4-types';\nconst setTimeout: setTimeout = { v: 9 };\nexport const z = setTimeout.v;\n" },
+  { name: '[gem r4 #2] import type { performance } + function performance()', code: "import type { performance } from './r4-types';\nfunction performance(): performance { return { v: 100 }; }\nexport const s = performance().v;\n" },
+  {
+    name: '[gem r4 #2] combined reproduction',
+    code: [
+      "import type { location, window, Math, top, performance, Date } from './r4-types';",
+      "import { type require } from './r4-types';",
+      "import type setTimeout from './r4-types';",
+      'const location: location = { v: 1 };',
+      'function performance(): performance { return { v: 100 }; }',
+      'const window: window = { v: 6 };',
+      'const Math: Math = { random: () => 42 };',
+      'const Date = { now: () => 0, make: (): Date => ({ v: 7 }) };',
+      'const top: top = { v: 3 };',
+      'function require(s: string): require { return { v: s.length }; }',
+      'const setTimeout: setTimeout = { v: 9 };',
+      'export const result = location.v + performance().v + window.v + Math.random() + Date.now() + Date.make().v + top.v + require("abc").v + setTimeout.v;',
+      'export { location, top };',
+      '',
+    ].join('\n'),
+  },
+];
+
+const ROUND4_TYPE_ONLY_MUST_BLOCK: readonly Case[] = [
+  // A type-only import alone (or with only an ambient value) leaves the runtime global in place
+  { name: '[gem r4 #2] import type { Math } alone + Math.random()', code: "import type { Math } from './r4-types';\nexport const r = Math.random();\n" },
+  { name: '[gem r4 #2] import type { Math } + declare const Math + Math.random()', code: "import type { Math } from './r4-types';\ndeclare const Math: { random(): number };\nexport const r = Math.random();\n" },
+  { name: '[r4] import type { Date } alone + Date.now()', code: "import type { Date } from './r4-types';\nexport const t = Date.now();\n" },
+  { name: '[r4] import type { Date } + declare namespace Date + Date.now()', code: "import type { Date } from './r4-types';\ndeclare namespace Date { function now(): number; }\nexport const t = Date.now();\n" },
+  { name: '[r4] import type { window } alone + window', code: "import type { window } from './r4-types';\nexport const w = window;\n" },
+  { name: '[r4] import type { performance } + declare function performance', code: "import type { performance } from './r4-types';\ndeclare function performance(): performance;\nexport const p = performance();\n" },
+  { name: '[r4] import { type require } alone + require(../ui/pacing)', code: "import { type require } from './r4-types';\nexport const ui = require('../ui/pacing');\n" },
+  { name: '[r4] import type setTimeout (default) alone + setTimeout()', code: "import type setTimeout from './r4-types';\nexport const id = setTimeout(() => {}, 1);\n" },
+  { name: '[r4] import type { top } + declare const top + top.Math.random()', code: "import type { top } from './r4-types';\ndeclare const top: any;\nexport const r = top.Math.random();\n" },
+];
+
 describe('core guard fixtures', () => {
   it('treats the virtual repo context (core files + DOM-using src/ui files) as clean', () => {
     expect(findCoreViolations(CONTEXT)).toEqual([]);
@@ -628,6 +744,32 @@ describe('core guard fixtures', () => {
       const [message, ...rest] = check("import './%2e%2e/ui/pacing.ts';\n");
       expect(rest).toEqual([]);
       expect(message).toMatch(/^src\/core\/fixture\.ts:1: forbidden import "\.\/%2e%2e\/ui\/pacing\.ts" — .*percent-encoded/);
+    });
+  });
+
+  describe('round-4 review: must be blocked', () => {
+    it.each(ROUND4_MUST_BLOCK)('$name', ({ code }) => {
+      expect(check(code), `expected a violation for:\n${code}`).not.toEqual([]);
+    });
+    it.each(ROUND4_TYPE_ONLY_MUST_BLOCK)('$name', ({ code }) => {
+      expect(checkWithTypes(code), `expected a violation for:\n${code}`).not.toEqual([]);
+    });
+  });
+
+  describe('round-4 review: must pass', () => {
+    it.each(ROUND4_CONTROL_MUST_PASS)('$name', ({ code }) => {
+      expect(check(code), `expected no violation for:\n${code}`).toEqual([]);
+    });
+    it.each(ROUND4_TYPE_MERGE_MUST_PASS)('$name', ({ code }) => {
+      expect(checkWithTypes(code), `expected no violation for:\n${code}`).toEqual([]);
+    });
+  });
+
+  describe('round-4 review: violation messages', () => {
+    it('explains that control characters in import paths are not accepted, with the character escaped', () => {
+      const [message, ...rest] = check("import './.\\t./ui/pacing.ts';\n");
+      expect(rest).toEqual([]);
+      expect(message).toMatch(/^src\/core\/fixture\.ts:1: forbidden import "\.\/\.\\t\.\/ui\/pacing\.ts" — .*control character/);
     });
   });
 
