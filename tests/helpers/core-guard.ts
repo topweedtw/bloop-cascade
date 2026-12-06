@@ -22,21 +22,28 @@
  *    a call or a tag (all reported as wall-clock reads), used with `instanceof`, or `typeof`.
  *    Any other use (alias, argument, array/object element, dynamic key, `x || Math`, `export`,
  *    destructuring with a rest element or a dynamic key, ...) is reported as an escape that cannot
- *    be statically verified. `Math.random`, `Date.now`, and every `Date` member other than
- *    `UTC` / `parse` are forbidden. DOM / timer globals are forbidden in any value position.
+ *    be statically verified. `Math.random` is the only forbidden Math member. The forbidden static
+ *    `Date` members are `now` (clock), `call` / `apply` / `bind` (call Date) and `constructor`
+ *    (Function); every other static key (`UTC`, `parse`, `prototype`, `name`, `length`,
+ *    `toString`, ...) is allowed. `Date.prototype` is followed one step further so that
+ *    `Date.prototype.constructor` (=== Date, also via a static `['constructor']` key or
+ *    destructuring) is forbidden; a dynamic key on it is an escape. DOM / timer globals are
+ *    forbidden in any value position.
  * 3. Import boundary. Module references are import/export declarations, `import x = require()`,
  *    `import()`, import types, `declare module '...'`, `/// <reference path>`, and calls of the
  *    global `require` (which must be called directly; any other use of it is a violation). A
  *    specifier must match `/^\.{1,2}(\/|$)/`, contain no backslash, and resolve (posix join, no
  *    clamping above the repo root) inside `src/core/`. Non-literal `import()` / `require()`
- *    arguments, `/// <reference types|lib>`, and `import.meta.glob` / `globEager` /
+ *    arguments, `/// <reference types>`, `/// <reference lib>` naming anything but an ES standard
+ *    lib (`es5`, `es6`, `es2015`..., `es20xx.*`, `esnext`, `esnext.*`; so `dom`, `dom.*`,
+ *    `webworker`, `scripthost` are violations), and `import.meta.glob` / `globEager` /
  *    `globEagerDefault` / `resolve` are always violations.
  *
  * `unwrap` (parentheses, `as`, `satisfies`, `!`, `<T>x`, last operand of a comma) is shared by every
  * position: member objects, keys, require/import arguments and import.meta accesses.
  *
  * Known limitations (outside the PR #5 rules, not blocked): `eval(...)`, `new Function(...)` and
- * other ways to run code from strings (e.g. `Math.floor.constructor`); `with` statements (invalid
+ * other ways to run code from strings (e.g. `Math.floor.constructor`, `Date.toString.constructor`); `with` statements (invalid
  * in ES modules; `with (Math)` is reported as an escape anyway); network / storage APIs that are
  * not in the DOM list (e.g. `fetch`, `indexedDB`); `module.require` / `createRequire`; members of
  * non-tracked globals (`Reflect`, `Object`, ...) are not inspected beyond their arguments.
@@ -44,6 +51,11 @@
  * escapes there. A value imported from an ambient-only export (`export declare const M: typeof
  * Math` in a `.ts`, or a `.d.ts` shim) counts as local and is not reported; the declaration is
  * erased, so the import has no runtime binding and cannot yield the real Math/Date.
+ * `Date.prototype` itself may be passed around (`const p = Date.prototype; new p.constructor()`,
+ * `({ constructor: D } = Date.prototype)` as an assignment, passing it to a function); only direct
+ * member reads and variable destructuring of it are checked. `import.meta` may be aliased or
+ * destructured (`const meta = import.meta; meta.glob(...)`); only direct `import.meta.<key>`
+ * reads are checked (round-2 review could not confirm that Vite expands the aliased form).
  */
 
 import path from 'node:path';
@@ -62,10 +74,12 @@ const FIX_DOM =
   'src/core/ must stay pure and DOM/timer-free (also enforced by tsconfig.core.json); move browser/timer code to src/ui/.';
 const FIX_ESCAPE =
   'Math/Date/globalThis escapes and cannot be statically verified; use them only as `Math.member` / `Date.UTC` with a static member name.';
+const FIX_DATE_CONSTRUCTOR =
+  '`Date.constructor` is Function and `Date.prototype.constructor` is Date; neither can be statically verified in src/core/.';
 const FIX_IMPORT = 'src/core/ must only import relative modules that stay inside src/core/.';
 const FIX_DYNAMIC = 'use a string literal specifier that stays inside src/core/.';
 const FIX_REQUIRE = 'call require only directly with a string literal that stays inside src/core/ (prefer import).';
-const FIX_DIRECTIVE = 'src/core/ must not pull in extra type or lib declarations; keep it on the ES2022 lib.';
+const FIX_DIRECTIVE = 'src/core/ must not pull in extra type or lib declarations; keep it on the ES standard libs.';
 const FIX_META = 'Vite expands import.meta.glob/resolve at build time and can pull files from outside src/core/.';
 
 const DOM_AND_TIMER_GLOBALS: ReadonlySet<string> = new Set([
@@ -87,7 +101,10 @@ const DOM_AND_TIMER_GLOBALS: ReadonlySet<string> = new Set([
 
 /** Global identifiers that evaluate to the global object itself (`globalThis.Math` === `Math`). */
 const GLOBAL_OBJECT_NAMES: ReadonlySet<string> = new Set(['globalThis', 'self', 'global']);
-const DATE_ALLOWED_MEMBERS: ReadonlySet<string> = new Set(['UTC', 'parse']);
+/** Static `Date` members that read the clock or call `Date` / `Function` (`Date.constructor === Function`). */
+const DATE_FORBIDDEN_MEMBERS: ReadonlySet<string> = new Set(['now', 'call', 'apply', 'bind', 'constructor']);
+/** `^es\d+(\..+)?$` and `esnext(.*)`: lib references that only restate ES standard library types. */
+const ES_LIB_REFERENCE = /^es(\d+|next)(\..+)?$/i;
 const IMPORT_META_FORBIDDEN: ReadonlySet<string> = new Set(['glob', 'globEager', 'globEagerDefault', 'resolve']);
 
 const COMPILER_OPTIONS: ts.CompilerOptions = {
@@ -225,6 +242,16 @@ function inTypePosition(node: ts.Node): boolean {
 /** A global value being followed: `[]` is the global object, `['Math']` is Math, and so on. */
 type GlobalPath = readonly string[];
 
+/**
+ * `Date.prototype` is followed only through direct member reads and destructuring (to catch
+ * `.constructor`); any other use of it is allowed (see known limitations).
+ */
+const DATE_PROTOTYPE: GlobalPath = ['Date', 'prototype'];
+
+function isDatePrototype(gpath: GlobalPath): boolean {
+  return gpath.length === 2 && gpath[0] === 'Date' && gpath[1] === 'prototype';
+}
+
 class FileAnalysis {
   readonly api: string[] = [];
   readonly imports: string[] = [];
@@ -333,8 +360,15 @@ class FileAnalysis {
       if (key === 'random') this.reportApi(node, 'Math.random', FIX_RANDOM);
       return undefined;
     }
-    // Date: only the deterministic static helpers are allowed (`Date.call/apply/bind` run the clock).
-    if (!DATE_ALLOWED_MEMBERS.has(key)) this.reportApi(node, `Date.${key}`, FIX_CLOCK);
+    if (gpath.length === 1) {
+      // Date: `now` reads the clock, `call/apply/bind` call Date, `constructor` is Function.
+      if (key === 'constructor') this.reportApi(node, 'Date.constructor', FIX_DATE_CONSTRUCTOR);
+      else if (DATE_FORBIDDEN_MEMBERS.has(key)) this.reportApi(node, `Date.${key}`, FIX_CLOCK);
+      else if (key === 'prototype') return DATE_PROTOTYPE;
+      return undefined;
+    }
+    // Date.prototype: only `constructor` (=== Date) is followed; other members are instance methods.
+    if (key === 'constructor') this.reportApi(node, 'Date.prototype.constructor', FIX_DATE_CONSTRUCTOR);
     return undefined;
   }
 
@@ -373,6 +407,7 @@ class FileAnalysis {
     if (ts.isVariableDeclaration(p) && p.initializer === node && ts.isObjectBindingPattern(p.name)) {
       return this.destructure(p.name, gpath);
     }
+    if (isDatePrototype(gpath)) return;
     this.escape(node, gpath);
   }
 
@@ -392,7 +427,7 @@ class FileAnalysis {
       const next = this.member(element, gpath, key);
       if (!next) continue;
       if (ts.isObjectBindingPattern(element.name)) this.destructure(element.name, next);
-      else this.escape(element, next);
+      else if (!isDatePrototype(next)) this.escape(element, next);
     }
   }
 
@@ -443,6 +478,7 @@ class FileAnalysis {
       this.reportImport(ref.pos, `forbidden /// <reference types="${ref.fileName}" /> — ${FIX_DIRECTIVE}`);
     }
     for (const ref of this.sf.libReferenceDirectives) {
+      if (ES_LIB_REFERENCE.test(ref.fileName)) continue;
       this.reportImport(ref.pos, `forbidden /// <reference lib="${ref.fileName}" /> — ${FIX_DIRECTIVE}`);
     }
   }
