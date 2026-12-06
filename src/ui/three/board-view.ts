@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { GameState, PairColors } from '../../core';
 import type { BoardRenderer, PopAnimation } from '../renderer-types';
-import { CanvasRenderer } from '../renderer';
+import { CanvasRenderer, replaceCanvas } from '../renderer';
 import { MaterialCache } from './materials';
 import { BlobLayers } from './blobs';
 import { Particles } from './particles';
@@ -114,10 +114,7 @@ export class ThreeRenderer implements BoardRenderer {
     tray.drawNextPanel(tray.element, next, later);
   }
   private fallbackTray(canvas: HTMLCanvasElement): CanvasRenderer {
-    // An acquired WebGL context cannot become a 2D context, even after disposal.
-    const replacement = canvas.cloneNode(false) as HTMLCanvasElement;
-    canvas.replaceWith(replacement);
-    return new CanvasRenderer(replacement);
+    return new CanvasRenderer(replaceCanvas(canvas));
   }
 
   dispose(): void {

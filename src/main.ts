@@ -5,7 +5,7 @@ import {
   type BattleState, type GameState, type Side,
 } from './core';
 import { bindInput } from './ui/input';
-import { CanvasRenderer } from './ui/renderer';
+import { CanvasRenderer, replaceCanvas } from './ui/renderer';
 import type { BoardRenderer, PopAnimation } from './ui/renderer-types';
 import { ThreeRenderer, isWebGLAvailable } from './ui/three-renderer';
 import { loadHighScore, saveHighScore } from './ui/storage';
@@ -75,9 +75,7 @@ function createRenderer(): BoardRenderer {
       return webgl;
     } catch (error) {
       console.warn('WebGL renderer unavailable, using 2D canvas.', error);
-      const replacement = board.cloneNode(false) as HTMLCanvasElement;
-      board.replaceWith(replacement);
-      board = replacement;
+      board = replaceCanvas(board);
     }
   }
   document.documentElement.dataset.renderer = 'canvas2d';

@@ -16,6 +16,13 @@ const FONT_STACK = '"Press Start 2P", ui-monospace, "Courier New", monospace';
 
 export type { PopAnimation };
 
+/** Replaces a canvas with an uninitialized clone so 2D fallback can acquire a context after WebGL init or loss. */
+export function replaceCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const replacement = canvas.cloneNode(false) as HTMLCanvasElement;
+  canvas.replaceWith(replacement);
+  return replacement;
+}
+
 export interface PopFrame {
   /** Jewel size multiplier (1 = full size). */
   scale: number;
