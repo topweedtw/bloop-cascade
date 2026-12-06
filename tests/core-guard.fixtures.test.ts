@@ -168,6 +168,188 @@ const MUST_PASS: readonly Case[] = [
   { name: 'label named location', code: 'location: for (;;) {\n  break location;\n}\n' },
 ];
 
+/**
+ * Round-1 cross-vendor review (GPT Sol = [gpt], Gemini 4 Neon XHigh = [gem]): every in-scope bypass
+ * and false positive from review-gpt-r1.md / review-gemini-r1.md, including the cases the reviewers
+ * reported as already blocked or already passing (kept as regressions).
+ */
+const ROUND1_MUST_BLOCK: readonly Case[] = [
+  // Import boundary: backslashes, clamped `..`, dot-prefixed non-relative specifiers
+  { name: String.raw`[gpt B1][gem 5.1] import '..\\ui\\pacing' (backslashes)`, code: String.raw`import '..\\ui\\pacing';` + '\n' },
+  { name: String.raw`[gem 5.1] import * as p from '.\\..\\ui\\pacing'`, code: String.raw`import * as p from '.\\..\\ui\\pacing';` + '\nexport const a = p;\n' },
+  { name: "[gem 5.2] import from '../../../src/core/outside' (.. above repo root)", code: "import { a } from '../../../src/core/outside';\nexport const b = a;\n" },
+  { name: "[gem 5.3] import from '.hidden'", code: "import { a } from '.hidden';\nexport const b = a;\n" },
+  { name: "[gem 5.3] import from '..ui/pacing'", code: "import { a } from '..ui/pacing';\nexport const b = a;\n" },
+  { name: "[gpt] import '../Core/rng' (case is not folded)", code: "import '../Core/rng';\n" },
+  { name: "[gem] import from '../CORE/rng'", code: "import { SeededRng } from '../CORE/rng';\nexport const r = SeededRng;\n" },
+  { name: "[gpt] import '../core-evil/x'", code: "import '../core-evil/x';\n" },
+  { name: "[gem] import from './sub/../../core-evil/x'", code: "import { x } from './sub/../../core-evil/x';\nexport const a = x;\n" },
+  { name: "[gpt] import './sub/../../../src/ui/x'", code: "import './sub/../../../src/ui/x';\n" },
+  { name: "[gem] import json with { type: 'json' } from ../ui", code: "import data from '../ui/data.json' with { type: 'json' };\nexport const d = data;\n" },
+  { name: "[gem] export import x = require('../ui/pacing')", code: "export import x = require('../ui/pacing');\n" },
+  { name: "[gem] export = require('../ui/pacing')", code: "export = require('../ui/pacing');\n" },
+  { name: "[gem] import(('../ui/pacing'))", code: "export const p = import(('../ui/pacing'));\n" },
+  { name: "[gem] type T = import('../ui/pacing', { with: ... }).a", code: "export type T = typeof import('../ui/pacing', { with: { 'resolution-mode': 'import' } }).a;\n" },
+  { name: "[gem] declare module '../ui/pacing'", code: "declare module '../ui/pacing' {\n  export const z: number;\n}\nexport {};\n" },
+
+  // Reference directives and Vite import.meta helpers
+  { name: '[gpt][gem 5.4] /// <reference path="../ui/pacing.ts" />', code: '/// <reference path="../ui/pacing.ts" />\nexport const a = 1;\n' },
+  { name: '[gem 5.4] /// <reference types="vite/client" /> + import.meta.glob', code: "/// <reference types=\"vite/client\" />\nexport const m = import.meta.glob('../ui/*.ts', { eager: true });\n" },
+  { name: '[gem 5.4] /// <reference types="vite/client" /> alone', code: '/// <reference types="vite/client" />\nexport const a = 1;\n' },
+  { name: '[gem 5.4] /// <reference lib="dom" />', code: '/// <reference lib="dom" />\nexport const a = 1;\n' },
+  { name: "[gem 5.4] import.meta.glob('../ui/*.ts')", code: "export const m = (import.meta as any).glob('../ui/*.ts');\n" },
+  { name: "[brief] import.meta.globEager('../ui/*.ts')", code: "export const m = (import.meta as any).globEager('../ui/*.ts');\n" },
+  { name: "[gem 5.4] import.meta.resolve('../ui/pacing')", code: "export const u = (import.meta as any).resolve('../ui/pacing');\n" },
+
+  // require variants
+  { name: "[gem 5.5] (require)('../ui/pacing')", code: "export const p = (require)('../ui/pacing');\n" },
+  { name: "[gem 5.5] (0, require)('../ui/pacing')", code: "export const p = (0, require)('../ui/pacing');\n" },
+  { name: "[gem 5.5] (require as any)('../ui/pacing')", code: "export const p = (require as any)('../ui/pacing');\n" },
+  { name: "[gem 5.5] globalThis.require('../ui/pacing')", code: "export const p = (globalThis as any).require('../ui/pacing');\n" },
+  { name: "[gem 5.5] const req = require; req('../ui/pacing')", code: "const req = require;\nexport const p = req('../ui/pacing');\n" },
+
+  // Ambient / type-only declarations do not shadow the runtime global
+  { name: '[gem 1a] declare const window', code: 'declare const window: any;\nexport const w = window.innerWidth;\n' },
+  { name: '[gem 1a] declare function setTimeout', code: 'declare function setTimeout(cb: () => void, ms: number): number;\nexport const id = setTimeout(() => {}, 1);\n' },
+  { name: '[gem 1a] declare const Math', code: 'declare const Math: typeof globalThis.Math;\nexport const r = Math.random();\n' },
+  { name: '[gem 1a] declare const Date + Date.now()', code: 'declare const Date: typeof globalThis.Date;\nexport const t = Date.now();\n' },
+  { name: '[gem 1a] declare const Date + new Date()', code: 'declare const Date: typeof globalThis.Date;\nexport const d = new Date();\n' },
+  { name: '[gem] declare namespace performance', code: 'declare namespace performance { function now(): number; }\nexport const t = performance.now();\n' },
+  { name: '[brief] declare global { var window }', code: 'declare global { var window: any; }\nexport const w = window.innerWidth;\n' },
+  { name: "[gem 1b] import type { X as Math } from './types'", code: "import type { X as Math } from './types';\nexport type Used = Math;\nexport const r2 = (Math as any).random();\n" },
+  { name: "[brief] import { type X as Math } from './types'", code: "import { type X as Math } from './types';\nexport type Used = Math;\nexport const r2 = (Math as any).random();\n" },
+  { name: '[gem 1b] type-only namespace Date + Date.now()', code: 'export namespace Date { export type T = number; }\nexport const t2 = Date.now();\n' },
+  { name: '[gem 1b] type-only namespace Date + new Date()', code: 'export namespace Date { export type T = number; }\nexport const d2 = new Date();\n' },
+
+  // globalThis chains
+  { name: '[gem 2] globalThis.globalThis.Math.random()', code: 'export const r = globalThis.globalThis.Math.random();\n' },
+  { name: '[gem 2] globalThis.globalThis.Date.now()', code: 'export const t = globalThis.globalThis.Date.now();\n' },
+  { name: '[gem 2] new globalThis.globalThis.Date()', code: 'export const d = new globalThis.globalThis.Date();\n' },
+  { name: '[gem 2] (globalThis.globalThis as any).window', code: 'export const w = (globalThis.globalThis as any).window;\n' },
+  { name: '[gem 2] const { globalThis: g } = globalThis; g.Math.random()', code: 'const { globalThis: g } = globalThis;\nexport const r2 = g.Math.random();\n' },
+  { name: '[gem] globalThis?.Math?.random?.()', code: 'export const r = globalThis?.Math?.random?.();\n' },
+  { name: '[gem] globalThis?.window', code: 'export const w = (globalThis as any)?.window;\n' },
+
+  // Wrapped static keys
+  { name: "[gem 3] Math[('random')]()", code: "export const r1 = Math[('random')]();\n" },
+  { name: "[gem 3] Math['random' as const]()", code: "export const r2 = Math['random' as const]();\n" },
+  { name: "[gem 3] Math['random' satisfies 'random']()", code: "export const r3 = Math['random' satisfies 'random']();\n" },
+  { name: "[gem 3] Math['random'!]()", code: "export const r4 = Math['random'!]();\n" },
+  { name: "[gem 3] Math[(0, 'random')]()", code: "export const r5 = Math[(0, 'random')]();\n" },
+  { name: "[gem 3] Date[('now')]()", code: "export const t = Date[('now')]();\n" },
+  { name: "[gem 3] (globalThis as any)[('window')]", code: "export const w = (globalThis as any)[('window')];\n" },
+  { name: "[gem 3] const { [('random')]: fn } = Math", code: "const { [('random')]: fn } = Math;\nexport const r6 = fn();\n" },
+  { name: '[gpt][gem] Math?.["random"]?.()', code: 'export const r = Math?.["random"]?.();\n' },
+  { name: '[gpt][gem] (Math satisfies Math).random()', code: 'export const r = (Math satisfies Math).random();\n' },
+  { name: '[gpt] (<Math>Math).random()', code: 'export const r = (<Math>Math).random();\n' },
+
+  // Date call shapes
+  { name: '[gem 4] Date.call(null)', code: 'export const t1 = Date.call(null);\n' },
+  { name: '[gem 4] Date.apply(null, [])', code: 'export const t2 = Date.apply(null, []);\n' },
+  { name: '[gem 4] Date.bind(null)()', code: 'export const t3 = Date.bind(null)();\n' },
+  { name: '[gem 4] (Date as any)`` (tagged template)', code: 'export const t4 = (Date as any)``;\n' },
+  { name: '[gem] Date?.()', code: 'export const t = Date?.();\n' },
+  { name: '[gem] Date?.now()', code: 'export const t = Date?.now();\n' },
+  { name: '[gem] (Date satisfies typeof Date)()', code: 'export const t = (Date satisfies typeof Date)();\n' },
+  { name: '[gem] new (Date satisfies typeof Date)()', code: 'export const t = new (Date satisfies typeof Date)();\n' },
+
+  // Aliases / scopes the hand-written scope walk missed
+  { name: '[gpt B2][gem 6c] var hoisted out of a block: var M = Math', code: 'export function f() {\n  if (true) { var M = Math; }\n  return M!.random();\n}\n' },
+  { name: '[gpt B2] namespace export alias N.M = Math', code: 'namespace N { export const M = Math; }\nexport const r = N.M.random();\n' },
+  { name: '[gpt B2] import M = globalThis.Math', code: 'import M = globalThis.Math;\nexport const r = M.random();\n' },
+  { name: '[gem 6a] import g = globalThis', code: 'import g = globalThis;\nexport const r1 = g.Math.random();\n' },
+  { name: '[gem 6b] const [M] = [Math]', code: 'const [M] = [Math];\nexport const r2 = M!.random();\n' },
+  { name: '[gem 6b] destructuring default { M2 = Math }', code: 'const { M2 = Math } = {} as { M2?: typeof Math };\nexport const r3 = M2.random();\n' },
+  { name: '[gem 6c] var redeclaration var M4 = Math', code: 'var M4: typeof Math;\nvar M4 = Math;\nexport const r4 = M4.random();\n' },
+  { name: '[gem 6d] (true && Math).random()', code: 'export const r5 = (true && Math).random();\n' },
+  { name: '[gem 6d] (true ? Math : Math).random()', code: 'export const r6 = (true ? Math : Math).random();\n' },
+  { name: '[gem 6d] (Math ?? Math).random()', code: 'export const r7 = (Math ?? Math).random();\n' },
+  { name: '[gem 6d] new (true && Date)()', code: 'export const d = new (true && Date)();\n' },
+  { name: '[gem 6d] (await Math).random()', code: 'export async function g2() { return (await Math).random(); }\n' },
+  { name: '[brief] (x || Math).random()', code: 'export function f(x?: typeof Math) { return (x || Math).random(); }\n' },
+  { name: '[brief] Math[k] (dynamic key)', code: "export function f(k: 'floor' | 'random') { return Math[k](1); }\n" },
+  { name: "[brief] Reflect.get(Math, 'random')", code: "export const r = Reflect.get(Math, 'random')();\n" },
+
+  // Indirect flows: blocked at the source because Math/Date/globalThis escape
+  { name: '[gem] object box { M: Math }', code: 'const box = { M: Math };\nexport const r = box.M.random();\n' },
+  { name: '[gem] array [Math][0]', code: 'const arr = [Math];\nexport const r = arr[0]!.random();\n' },
+  { name: '[gem] class H { static M = Math }', code: 'class H { static M = Math; }\nexport const r = H.M.random();\n' },
+  { name: '[gem] getter returning Math', code: 'const o = { get M() { return Math; } };\nexport const r = o.M.random();\n' },
+  { name: '[gem] IIFE passing Math', code: 'export const r = ((m: typeof Math) => m.random())(Math);\n' },
+  { name: '[gem] cross-file export const M = Math', code: 'export const M = Math;\n' },
+  { name: '[gem] for (const M of [Math])', code: 'export function f() { for (const M of [Math]) return M.random(); return 0; }\n' },
+  { name: '[gem] Reflect.construct(Date, [])', code: 'export const d = Reflect.construct(Date, []);\n' },
+  { name: '[gem] ({ random: o.r } = Math)', code: 'const o: { r?: () => number } = {};\n({ random: o.r } = Math);\nexport const r = o.r!();\n' },
+  { name: '[gem] const { ...g } = globalThis; g.window', code: 'const { ...g } = globalThis as any;\nexport const w = g.window;\n' },
+  { name: '[gem] export { window }', code: 'export { window };\n' },
+  { name: '[brief] export { Math as M }', code: 'export { Math as M };\n' },
+
+  // Shapes the reviewers confirmed are blocked (regressions)
+  { name: '[gpt] class field Math.random()', code: 'export class C { x = Math.random(); }\n' },
+  { name: '[gpt] getter Date.now()', code: 'export class C { get t() { return Date.now(); } }\n' },
+  { name: '[gem] static field / static block', code: 'export class C { static x = Math.random(); static { Date.now(); } }\n' },
+  { name: '[gem] computed class key [Math.random()]', code: 'export class C { [Math.random()] = 1; }\n' },
+  { name: '[gpt] decorator @dec(Math.random())', code: 'const dec = (_: unknown) => (c: unknown) => c;\n@dec(Math.random()) export class C {}\n' },
+  { name: '[gpt] enum E { X = Math.random() }', code: 'export enum E { X = Math.random() }\n' },
+  { name: '[gpt] namespace initializer Date.now()', code: 'export namespace N { export const t = Date.now(); }\n' },
+  { name: '[gpt] tagged template Math.random`x`', code: 'export const r = (Math.random as any)`x`;\n' },
+  { name: '[gem] tagged template window`x`', code: 'export const r = (window as any)`x`;\n' },
+  { name: '[gpt] export = Math.random()', code: 'export = Math.random();\n' },
+  { name: '[gem] export = window', code: 'export = window;\n' },
+  { name: '[gpt] class C extends (Math.random(), Object)', code: 'export class C extends (Math.random(), Object) {}\n' },
+  { name: '[gem] global read after a block-level shadow', code: 'export function f() {\n  { const window = 1; void window; }\n  return window;\n}\n' },
+  { name: '[gem] parameter default reads the global while the body shadows it', code: 'export function f(a = performance.now()) {\n  const performance = 1;\n  return a + performance;\n}\n' },
+];
+
+const ROUND1_MUST_PASS: readonly Case[] = [
+  // Hoisted var, enum members, merged / dotted namespaces
+  { name: '[gpt B3] for (var performance = 0; ...) hoisted', code: 'export function f() {\n  for (var performance = 0; performance < 1; performance++) {}\n  return performance;\n}\n' },
+  { name: '[gpt B3] enum E { window = 1, x = window }', code: 'export enum E { window = 1, x = window }\n' },
+  { name: '[gpt B3][gem 7d] merged namespace N { window }', code: 'namespace N { export const window = 1; }\nnamespace N { export const x = window; }\nexport const z = N.x;\n' },
+  { name: '[gpt B3] if (false) { var window = 1; } return window', code: 'export function f() {\n  if (false) { var window = 1; }\n  return window;\n}\n' },
+  { name: '[gem 7b] enum E { location = 1, next = location + 1 }', code: 'export enum E { location = 1, next = location + 1 }\n' },
+  { name: '[gem 7c] if (true) { var location = 1; } return location', code: 'export function g() {\n  if (true) { var location = 1; }\n  return location;\n}\n' },
+  { name: '[gem 7d] dotted namespace A.location', code: 'export namespace A.location { export const x = 1; export const y = location.x; }\n' },
+  { name: '[gem 7d] merged namespace N { location }', code: 'namespace N { export const location = 1; }\nnamespace N { export const y = location; }\nexport const z = N.y;\n' },
+  { name: '[gem] for (var window = ...)', code: 'export function f() {\n  for (var window = 0; window < 1; window++) {}\n  return window;\n}\n' },
+
+  // Local require is not a module load
+  { name: '[gpt B4] local function require(x)', code: 'function require(x: string) { return x; }\nexport const x = require("anything");\n' },
+  { name: '[gem 7a] local assertion function require(cond)', code: 'function require(cond: boolean) { if (!cond) throw new Error(); }\nexport function f(x: number) { require(x > 0); }\n' },
+  { name: '[gem 7] const require = ...', code: "const require = (s: string) => s.length;\nexport const n = require('../ui/pacing');\n" },
+  { name: '[gem 7] parameter named require', code: "export function f(require: (s: string) => number) { return require('../ui/pacing'); }\n" },
+
+  // Wrapped literal specifiers that stay in core
+  { name: "[gem 3] import('./rng' as const)", code: "export const p = import('./rng' as const);\n" },
+  { name: "[gpt] import './rng.js' (resolves to rng.ts in core)", code: "import { SeededRng } from './rng.js';\nexport const r = SeededRng;\n" },
+  { name: "[gem] import from '../core/rng'", code: "import { SeededRng } from '../core/rng';\nexport const r = SeededRng;\n" },
+  { name: "[gem] import from '.'", code: "import * as core from '.';\nexport const c = core;\n" },
+  { name: "[gem] import from './'", code: "import * as core from './';\nexport const c = core;\n" },
+  { name: '[brief] /// <reference path="./types.ts" />', code: '/// <reference path="./types.ts" />\nexport const a = 1;\n' },
+
+  // Legal local names / type positions
+  { name: '[gpt] type X = typeof window', code: 'export type X = typeof window;\n' },
+  { name: '[gpt] label document:', code: 'document: for (;;) {\n  break document;\n}\n' },
+  { name: '[gpt] export const x = import.meta (bare, no glob/resolve)', code: 'export const x = import.meta;\n' },
+  { name: '[gem] class field / method / constructor parameter property named window', code: 'export class C {\n  window = 1;\n  location() { return this.window; }\n  constructor(public performance: number) {}\n}\n' },
+  { name: '[gem] private #window', code: 'export class C { #window = 1; get w() { return this.#window; } }\n' },
+  { name: '[gem] object method named document', code: 'export const o = { document() { return 1; } };\n' },
+  { name: '[gem] catch (location)', code: 'export function f() {\n  try { return 1; } catch (location) { return location; }\n}\n' },
+  { name: '[gem] named function / class expressions', code: 'export const f = function window() { return window; };\nexport const C = class location { static m() { return location; } };\n' },
+  { name: '[gem] static {} local variable', code: 'export class C { static { const performance = 1; void performance; } }\n' },
+  { name: '[gem] x instanceof Date', code: 'export const isDate = (x: unknown) => x instanceof Date;\n' },
+  { name: '[gem] Date.parse', code: "export const t = Date.parse('2000-01-01T00:00:00Z');\n" },
+  { name: '[gem] type parameter <location>', code: 'export function f<location>(x: location): location { return x; }\n' },
+  { name: '[gem] asserts location', code: 'export function f(location: unknown): asserts location { if (!location) throw new Error(); }\n' },
+  { name: '[gem] implements location', code: 'interface location { x: number }\nexport class C implements location { x = 1; }\n' },
+  { name: '[gem] extends Base<Date>', code: 'class Base<T> { t?: T }\nexport class C extends Base<Date> {}\n' },
+  { name: '[gem] using location', code: 'export function f() {\n  using location = { [Symbol.dispose]() {} };\n  return location;\n}\n' },
+  { name: '[gem] export { local as window }', code: 'const local = 1;\nexport { local as window };\n' },
+  { name: '[brief] const { floor } = Math (static, non-random key)', code: 'const { floor, max } = Math;\nexport const a = floor(max(1.5, 2));\n' },
+  { name: '[brief] Math member used as a value (Math.floor)', code: 'export const f = Math.floor;\nexport const r = [1.5].map(Math.floor);\n' },
+  { name: '[brief] typeof Math (runtime typeof of Math is harmless)', code: "export const t = typeof Math === 'object';\n" },
+];
+
 describe('core guard fixtures', () => {
   it('treats the virtual repo context (core files + DOM-using src/ui files) as clean', () => {
     expect(findCoreViolations(CONTEXT)).toEqual([]);
@@ -175,6 +357,12 @@ describe('core guard fixtures', () => {
 
   describe('must be blocked', () => {
     it.each(MUST_BLOCK)('$name', ({ code }) => {
+      expect(check(code), `expected a violation for:\n${code}`).not.toEqual([]);
+    });
+  });
+
+  describe('round-1 review: must be blocked', () => {
+    it.each(ROUND1_MUST_BLOCK)('$name', ({ code }) => {
       expect(check(code), `expected a violation for:\n${code}`).not.toEqual([]);
     });
   });
@@ -204,6 +392,12 @@ describe('core guard fixtures', () => {
 
   describe('must pass', () => {
     it.each(MUST_PASS)('$name', ({ code }) => {
+      expect(check(code), `expected no violation for:\n${code}`).toEqual([]);
+    });
+  });
+
+  describe('round-1 review: must pass', () => {
+    it.each(ROUND1_MUST_PASS)('$name', ({ code }) => {
       expect(check(code), `expected no violation for:\n${code}`).toEqual([]);
     });
   });
