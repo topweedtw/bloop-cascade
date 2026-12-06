@@ -1,29 +1,72 @@
 /**
- * Static purity guard for src/core/, built on the TypeScript compiler API (syntax only).
+ * Static purity guard for src/core/, built on the TypeScript compiler API.
  *
- * Pure functions only (no fs / import.meta.glob) so the guard can be exercised with
- * in-memory fixtures. Keys are repo-relative posix paths such as `src/core/engine.ts`;
- * only files under `src/core/` are checked, other entries are treated as context.
+ * Input is an in-memory map of repo-relative posix paths (`src/core/engine.ts`) to source text,
+ * so the guard can be exercised with fixtures. Only files under `src/core/` are checked; other
+ * entries are context (they can be imported, but are never reported).
  *
- * Each file is parsed with `ts.createSourceFile`, so comments and string/template literals
- * are never mistaken for code. Global references are resolved with a small lexical scope walk
- * plus same-file alias tracking (`const M = Math`, `const { random } = Math`,
- * `const g = globalThis`); no Program / TypeChecker is created.
+ * Design
+ * 1. Globals are resolved by the real binder. `findCoreViolations` builds one in-memory
+ *    `ts.Program` (options mirror tsconfig.core.json: ES2022 lib, `types: []`, Bundler resolution;
+ *    every file is forced to be a module, as Vite treats it) and asks the TypeChecker what each
+ *    identifier refers to. An identifier refers to a global when it has no symbol (e.g. `window`,
+ *    `require`), or every declaration of its symbol is in a default lib file or ambient (it or an
+ *    ancestor has a `declare` modifier, which covers `declare global` / `declare module`, or it is
+ *    in a `.d.ts` file; checked with the public `ts.getModifiers` API), or it is a type-only
+ *    import / a symbol without a value meaning. Any runtime declaration (var/let/const/function/class/enum/parameter/import/
+ *    namespace export/`import X = ...`) is local. Lib SourceFiles are cached per process.
+ * 2. Escape analysis instead of alias tracking. The global `Math`, `Date` and the global object
+ *    (`globalThis` / `self` / `global`, including `globalThis.globalThis...`) may only be used as
+ *    the object of a member access with a statically known key (identifier, or a string /
+ *    no-substitution template literal after `unwrap`). `Date` may also be called through `new`,
+ *    a call or a tag (all reported as wall-clock reads), used with `instanceof`, or `typeof`.
+ *    Any other use (alias, argument, array/object element, dynamic key, `x || Math`, `export`,
+ *    destructuring with a rest element or a dynamic key, ...) is reported as an escape that cannot
+ *    be statically verified. `Math.random`, `Date.now`, and every `Date` member other than
+ *    `UTC` / `parse` are forbidden. DOM / timer globals are forbidden in any value position.
+ * 3. Import boundary. Module references are import/export declarations, `import x = require()`,
+ *    `import()`, import types, `declare module '...'`, `/// <reference path>`, and calls of the
+ *    global `require` (which must be called directly; any other use of it is a violation). A
+ *    specifier must match `/^\.{1,2}(\/|$)/`, contain no backslash, and resolve (posix join, no
+ *    clamping above the repo root) inside `src/core/`. Non-literal `import()` / `require()`
+ *    arguments, `/// <reference types|lib>`, and `import.meta.glob` / `globEager` /
+ *    `globEagerDefault` / `resolve` are always violations.
+ *
+ * `unwrap` (parentheses, `as`, `satisfies`, `!`, `<T>x`, last operand of a comma) is shared by every
+ * position: member objects, keys, require/import arguments and import.meta accesses.
+ *
+ * Known limitations (outside the PR #5 rules, not blocked): `eval(...)`, `new Function(...)` and
+ * other ways to run code from strings (e.g. `Math.floor.constructor`); `with` statements (invalid
+ * in ES modules; `with (Math)` is reported as an escape anyway); network / storage APIs that are
+ * not in the DOM list (e.g. `fetch`, `indexedDB`); `module.require` / `createRequire`; members of
+ * non-tracked globals (`Reflect`, `Object`, ...) are not inspected beyond their arguments.
+ * Passing Math/Date/globalThis to another file is blocked at the source because the value
+ * escapes there. A value imported from an ambient-only export (`export declare const M: typeof
+ * Math` in a `.ts`, or a `.d.ts` shim) counts as local and is not reported; the declaration is
+ * erased, so the import has no runtime binding and cannot yield the real Math/Date.
  */
 
+import path from 'node:path';
 import ts from 'typescript';
 
 export type SourceFiles = Readonly<Record<string, string>>;
 
 const CORE_PREFIX = 'src/core/';
-const CORE_DIR = '/src/core';
+const CORE_DIR = 'src/core';
+/** Virtual absolute root for the in-memory program. */
+const VIRTUAL_ROOT = '/__repo__/';
 
 const FIX_RANDOM = 'Use SeededRng from src/core/rng.ts instead of Math.random() so src/core stays deterministic.';
 const FIX_CLOCK = 'Do not read wall-clock time in src/core/; pass elapsed time or ticks from src/ui/ instead.';
 const FIX_DOM =
   'src/core/ must stay pure and DOM/timer-free (also enforced by tsconfig.core.json); move browser/timer code to src/ui/.';
+const FIX_ESCAPE =
+  'Math/Date/globalThis escapes and cannot be statically verified; use them only as `Math.member` / `Date.UTC` with a static member name.';
 const FIX_IMPORT = 'src/core/ must only import relative modules that stay inside src/core/.';
 const FIX_DYNAMIC = 'use a string literal specifier that stays inside src/core/.';
+const FIX_REQUIRE = 'call require only directly with a string literal that stays inside src/core/ (prefer import).';
+const FIX_DIRECTIVE = 'src/core/ must not pull in extra type or lib declarations; keep it on the ES2022 lib.';
+const FIX_META = 'Vite expands import.meta.glob/resolve at build time and can pull files from outside src/core/.';
 
 const DOM_AND_TIMER_GLOBALS: ReadonlySet<string> = new Set([
   'window',
@@ -44,121 +87,121 @@ const DOM_AND_TIMER_GLOBALS: ReadonlySet<string> = new Set([
 
 /** Global identifiers that evaluate to the global object itself (`globalThis.Math` === `Math`). */
 const GLOBAL_OBJECT_NAMES: ReadonlySet<string> = new Set(['globalThis', 'self', 'global']);
+const DATE_ALLOWED_MEMBERS: ReadonlySet<string> = new Set(['UTC', 'parse']);
+const IMPORT_META_FORBIDDEN: ReadonlySet<string> = new Set(['glob', 'globEager', 'globEagerDefault', 'resolve']);
 
-/** A global access path, e.g. `['Math', 'random']`; `[]` is the global object. */
-type GlobalPath = readonly string[];
+const COMPILER_OPTIONS: ts.CompilerOptions = {
+  target: ts.ScriptTarget.ES2022,
+  lib: ['lib.es2022.d.ts'],
+  types: [],
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  moduleDetection: ts.ModuleDetectionKind.Force,
+  noEmit: true,
+  skipLibCheck: true,
+};
 
-function coreEntries(files: SourceFiles): [string, string][] {
-  return Object.entries(files).filter(([file]) => file.startsWith(CORE_PREFIX));
+// ---------------------------------------------------------------------------------------------
+// In-memory program
+// ---------------------------------------------------------------------------------------------
+
+const libSourceFiles = new Map<string, ts.SourceFile | undefined>();
+const LIB_DIR = path.posix.dirname(ts.getDefaultLibFilePath(COMPILER_OPTIONS).split(path.sep).join('/'));
+
+function isLibPath(fileName: string): boolean {
+  return fileName.startsWith(`${LIB_DIR}/`);
 }
 
-function parse(file: string, code: string): ts.SourceFile {
-  return ts.createSourceFile(file, code, ts.ScriptTarget.Latest, /* setParentNodes */ true, ts.ScriptKind.TS);
+function createProgram(files: SourceFiles): ts.Program {
+  const virtual = new Map(Object.entries(files).map(([file, code]) => [VIRTUAL_ROOT + file, code]));
+  const host: ts.CompilerHost = {
+    getSourceFile(fileName, languageVersion) {
+      const code = virtual.get(fileName);
+      if (code !== undefined) return ts.createSourceFile(fileName, code, languageVersion, true);
+      if (!isLibPath(fileName)) return undefined;
+      if (!libSourceFiles.has(fileName)) {
+        const text = ts.sys.readFile(fileName);
+        libSourceFiles.set(fileName, text === undefined ? undefined : ts.createSourceFile(fileName, text, languageVersion, true));
+      }
+      return libSourceFiles.get(fileName);
+    },
+    getDefaultLibFileName: options => ts.getDefaultLibFilePath(options),
+    getDefaultLibLocation: () => LIB_DIR,
+    writeFile: () => undefined,
+    getCurrentDirectory: () => VIRTUAL_ROOT,
+    getCanonicalFileName: fileName => fileName,
+    useCaseSensitiveFileNames: () => true,
+    getNewLine: () => '\n',
+    fileExists: fileName => virtual.has(fileName) || (isLibPath(fileName) && ts.sys.fileExists(fileName)),
+    readFile: fileName => virtual.get(fileName) ?? (isLibPath(fileName) ? ts.sys.readFile(fileName) : undefined),
+    directoryExists: dir => {
+      const prefix = dir.endsWith('/') ? dir : `${dir}/`;
+      return [...virtual.keys()].some(f => f.startsWith(prefix)) || (isLibPath(prefix) && ts.sys.directoryExists(dir));
+    },
+    getDirectories: () => [],
+  };
+  return ts.createProgram([...virtual.keys()], COMPILER_OPTIONS, host);
 }
 
-function lineOf(sf: ts.SourceFile, node: ts.Node): number {
-  return sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+// ---------------------------------------------------------------------------------------------
+// Shared syntax helpers
+// ---------------------------------------------------------------------------------------------
+
+/** Inner expression of a value-transparent wrapper (`(x)`, `x as T`, `x satisfies T`, `x!`, `<T>x`, `(a, x)`). */
+function wrappedExpression(node: ts.Node): ts.Expression | undefined {
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node)
+  ) {
+    return node.expression;
+  }
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.CommaToken) return node.right;
+  return undefined;
+}
+
+/** Strips value-transparent wrappers. Used for every position (objects, keys, specifiers, arguments). */
+function unwrap(expr: ts.Expression): ts.Expression {
+  for (let inner = wrappedExpression(expr); inner; inner = wrappedExpression(expr)) expr = inner;
+  return expr;
+}
+
+/** Outermost expression that evaluates to the same value as `node` (inverse of `unwrap`). */
+function outermost(node: ts.Expression): ts.Expression {
+  while (node.parent && wrappedExpression(node.parent) === node) node = node.parent as ts.Expression;
+  return node;
+}
+
+function staticString(expr: ts.Expression | undefined): string | undefined {
+  if (!expr) return undefined;
+  const e = unwrap(expr);
+  return ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) ? e.text : undefined;
+}
+
+function propertyKey(name: ts.PropertyName): string | undefined {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) return name.text;
+  if (ts.isComputedPropertyName(name)) return staticString(name.expression);
+  return undefined;
+}
+
+/**
+ * True when the node is in an ambient context (never emitted, so it neither runs nor shadows a
+ * runtime global): it or an ancestor has a `declare` modifier (this covers `declare global` and
+ * `declare module '...'`), or it is in a `.d.ts` file. Uses public API only.
+ */
+function isAmbient(node: ts.Node): boolean {
+  if (node.getSourceFile().isDeclarationFile) return true;
+  for (let n: ts.Node | undefined = node; n; n = n.parent) {
+    if (ts.canHaveModifiers(n) && ts.getModifiers(n)?.some(m => m.kind === ts.SyntaxKind.DeclareKeyword)) return true;
+  }
+  return false;
 }
 
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
   visit(node);
   ts.forEachChild(node, child => walk(child, visit));
-}
-
-function staticString(node: ts.Node | undefined): string | undefined {
-  if (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))) return node.text;
-  return undefined;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Lexical scope resolution
-// ---------------------------------------------------------------------------------------------
-
-/** Finds `name` among the identifiers bound by a binding name (identifier or destructuring pattern). */
-function findInBindingName(name: ts.BindingName, target: string): ts.Node | undefined {
-  if (ts.isIdentifier(name)) return name.text === target ? name.parent : undefined;
-  for (const element of name.elements) {
-    if (ts.isOmittedExpression(element)) continue;
-    const found = findInBindingName(element.name, target);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-function findInVariableList(list: ts.VariableDeclarationList, target: string): ts.Node | undefined {
-  for (const decl of list.declarations) {
-    const found = findInBindingName(decl.name, target);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-function findInStatements(statements: readonly ts.Statement[], target: string): ts.Node | undefined {
-  for (const st of statements) {
-    if (ts.isVariableStatement(st)) {
-      const found = findInVariableList(st.declarationList, target);
-      if (found) return found;
-    } else if (
-      (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) || ts.isEnumDeclaration(st)) &&
-      st.name?.text === target
-    ) {
-      return st;
-    } else if (ts.isModuleDeclaration(st) && ts.isIdentifier(st.name) && st.name.text === target) {
-      return st;
-    } else if (ts.isImportEqualsDeclaration(st) && st.name.text === target) {
-      return st;
-    } else if (ts.isImportDeclaration(st) && st.importClause) {
-      const clause = st.importClause;
-      if (clause.name?.text === target) return clause;
-      const bindings = clause.namedBindings;
-      if (bindings && ts.isNamespaceImport(bindings) && bindings.name.text === target) return bindings;
-      if (bindings && ts.isNamedImports(bindings)) {
-        const spec = bindings.elements.find(e => e.name.text === target);
-        if (spec) return spec;
-      }
-    }
-  }
-  return undefined;
-}
-
-/** Declaration of `target` introduced directly by `scope`, if `scope` is a scope node. */
-function declaredIn(scope: ts.Node, target: string): ts.Node | undefined {
-  if (ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isModuleBlock(scope)) {
-    return findInStatements(scope.statements, target);
-  }
-  if (ts.isCaseBlock(scope)) {
-    for (const clause of scope.clauses) {
-      const found = findInStatements(clause.statements, target);
-      if (found) return found;
-    }
-    return undefined;
-  }
-  if (ts.isFunctionLike(scope)) {
-    for (const param of scope.parameters) {
-      const found = findInBindingName(param.name, target);
-      if (found) return found;
-    }
-    if ((ts.isFunctionExpression(scope) || ts.isFunctionDeclaration(scope)) && scope.name?.text === target) return scope;
-    return undefined;
-  }
-  if (ts.isClassLike(scope)) return scope.name?.text === target ? scope : undefined;
-  if (ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) {
-    const init = scope.initializer;
-    return init && ts.isVariableDeclarationList(init) ? findInVariableList(init, target) : undefined;
-  }
-  if (ts.isCatchClause(scope) && scope.variableDeclaration) {
-    return findInBindingName(scope.variableDeclaration.name, target);
-  }
-  return undefined;
-}
-
-/** Nearest local declaration of the identifier, or undefined when it refers to a global. */
-function findDeclaration(id: ts.Identifier): ts.Node | undefined {
-  for (let scope: ts.Node | undefined = id.parent; scope; scope = scope.parent) {
-    const found = declaredIn(scope, id.text);
-    if (found) return found;
-  }
-  return undefined;
 }
 
 /** True when the node sits in a type-only position (no runtime value is read). */
@@ -168,214 +211,301 @@ function inTypePosition(node: ts.Node): boolean {
     if (ts.isExpressionWithTypeArguments(p)) {
       // `class A extends B` evaluates B at runtime; `implements` / interface `extends` do not.
       const clause = p.parent;
-      if (ts.isHeritageClause(clause) && clause.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(clause.parent)) {
-        return false;
-      }
-      return true;
+      return !(ts.isHeritageClause(clause) && clause.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(clause.parent));
     }
     if (ts.isTypeNode(p) || ts.isInterfaceDeclaration(p) || ts.isTypeAliasDeclaration(p)) return true;
   }
   return false;
 }
 
-/** True when the identifier reads a binding (as opposed to naming a declaration, property or label). */
-function isValueReference(id: ts.Identifier): boolean {
-  const p = id.parent;
-  if (ts.isShorthandPropertyAssignment(p) && p.name === id) return true;
-  if (ts.isPropertyAccessExpression(p) && p.name === id) return false;
-  if (ts.isQualifiedName(p) || ts.isMetaProperty(p)) return false;
-  const named = p as { name?: ts.Node; propertyName?: ts.Node; label?: ts.Node };
-  if (named.name === id || named.propertyName === id || named.label === id) return false;
-  if (ts.isImportEqualsDeclaration(p)) return false;
-  return !inTypePosition(id);
-}
-
 // ---------------------------------------------------------------------------------------------
-// Global path resolution with same-file alias tracking
+// Per-file analysis
 // ---------------------------------------------------------------------------------------------
 
-function bindingKey(element: ts.BindingElement): string | undefined {
-  const key = element.propertyName ?? element.name;
-  if (ts.isIdentifier(key)) return key.text;
-  if (ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)) return key.text;
-  if (ts.isComputedPropertyName(key)) return staticString(key.expression);
-  return undefined;
-}
+/** A global value being followed: `[]` is the global object, `['Math']` is Math, and so on. */
+type GlobalPath = readonly string[];
 
-/** Global path held by a local declaration (`const M = Math` → `['Math']`), if any. */
-function declarationPath(decl: ts.Node, seen: Set<ts.Node>): GlobalPath | undefined {
-  if (seen.has(decl)) return undefined;
-  seen.add(decl);
-  if (ts.isVariableDeclaration(decl)) {
-    return decl.initializer ? globalPath(decl.initializer, seen) : undefined;
-  }
-  if (ts.isBindingElement(decl) && ts.isObjectBindingPattern(decl.parent)) {
-    const key = bindingKey(decl);
-    const source = decl.parent.parent;
-    if (key === undefined) return undefined;
-    const base = ts.isVariableDeclaration(source) || ts.isBindingElement(source) ? declarationPath(source, seen) : undefined;
-    return base ? [...base, key] : undefined;
-  }
-  return undefined;
-}
+class FileAnalysis {
+  readonly api: string[] = [];
+  readonly imports: string[] = [];
 
-/** Global path an expression evaluates to (`globalThis['Math'].random` → `['Math', 'random']`), if any. */
-function globalPath(expr: ts.Expression, seen: Set<ts.Node> = new Set()): GlobalPath | undefined {
-  if (
-    ts.isParenthesizedExpression(expr) ||
-    ts.isAsExpression(expr) ||
-    ts.isNonNullExpression(expr) ||
-    ts.isTypeAssertionExpression(expr) ||
-    ts.isSatisfiesExpression(expr)
-  ) {
-    return globalPath(expr.expression, seen);
-  }
-  if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.CommaToken) {
-    return globalPath(expr.right, seen);
-  }
-  if (ts.isIdentifier(expr)) {
-    const decl = findDeclaration(expr);
-    if (decl) return declarationPath(decl, seen);
-    return GLOBAL_OBJECT_NAMES.has(expr.text) ? [] : [expr.text];
-  }
-  if (ts.isPropertyAccessExpression(expr)) {
-    const base = globalPath(expr.expression, seen);
-    return base ? [...base, expr.name.text] : undefined;
-  }
-  if (ts.isElementAccessExpression(expr)) {
-    const key = staticString(expr.argumentExpression);
-    const base = key === undefined ? undefined : globalPath(expr.expression, seen);
-    return base && key !== undefined ? [...base, key] : undefined;
-  }
-  return undefined;
-}
+  constructor(
+    private readonly file: string,
+    private readonly sf: ts.SourceFile,
+    private readonly program: ts.Program,
+    private readonly checker: ts.TypeChecker,
+  ) {}
 
-/** Forbidden API read by an exact global path, as `[label, fix]`. */
-function forbiddenAccess(path: GlobalPath): [string, string] | undefined {
-  if (path.length === 1 && DOM_AND_TIMER_GLOBALS.has(path[0]!)) return [path[0]!, FIX_DOM];
-  if (path.length === 2 && path[0] === 'Math' && path[1] === 'random') return ['Math.random', FIX_RANDOM];
-  if (path.length === 2 && path[0] === 'Date' && path[1] === 'now') return ['Date.now', FIX_CLOCK];
-  return undefined;
-}
+  run(): this {
+    this.referenceDirectives();
+    walk(this.sf, node => {
+      if (ts.isIdentifier(node)) this.identifier(node);
+      else if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) this.importMeta(node);
+      else this.moduleReference(node);
+    });
+    return this;
+  }
 
-function isDatePath(path: GlobalPath | undefined): boolean {
-  return path !== undefined && path.length === 1 && path[0] === 'Date';
-}
+  private where(node: ts.Node | number): string {
+    const pos = typeof node === 'number' ? node : node.getStart(this.sf);
+    return `${this.file}:${this.sf.getLineAndCharacterOfPosition(pos).line + 1}`;
+  }
 
-function forbiddenApisInFile(file: string, sf: ts.SourceFile): string[] {
-  const violations: string[] = [];
-  const report = (node: ts.Node, label: string, fix: string) => {
-    const message = `${file}:${lineOf(sf, node)}: forbidden "${label}" — ${fix}`;
-    if (!violations.includes(message)) violations.push(message);
-  };
+  private reportApi(node: ts.Node, label: string, fix: string): void {
+    const message = `${this.where(node)}: forbidden "${label}" — ${fix}`;
+    if (!this.api.includes(message)) this.api.push(message);
+  }
 
-  walk(sf, node => {
-    if (ts.isIdentifier(node) && isValueReference(node)) {
-      const path = globalPath(node);
-      const hit = path && forbiddenAccess(path);
-      if (hit) report(node, hit[0], hit[1]);
-    } else if ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && !inTypePosition(node)) {
-      const path = globalPath(node);
-      const hit = path && forbiddenAccess(path);
-      if (hit) report(node, hit[0], hit[1]);
-    } else if (ts.isBindingElement(node)) {
-      // `const { random } = Math` reads Math.random at the binding site.
-      const path = declarationPath(node, new Set());
-      const hit = path && forbiddenAccess(path);
-      if (hit) report(node, hit[0], hit[1]);
+  private reportImport(node: ts.Node | number, message: string): void {
+    const full = `${this.where(node)}: ${message}`;
+    if (!this.imports.includes(full)) this.imports.push(full);
+  }
+
+  // --- Global resolution ---------------------------------------------------------------------
+
+  /** Symbol read by an identifier in a value position, or `null` when the identifier is not a value read. */
+  private referencedSymbol(id: ts.Identifier): ts.Symbol | undefined | null {
+    if (isAmbient(id)) return null;
+    const p = id.parent;
+    if (ts.isShorthandPropertyAssignment(p) && p.name === id) return this.checker.getShorthandAssignmentValueSymbol(p);
+    if (ts.isExportSpecifier(p)) {
+      const exportDecl = p.parent.parent;
+      if (exportDecl.moduleSpecifier || exportDecl.isTypeOnly || p.isTypeOnly) return null;
+      if ((p.propertyName ?? p.name) !== id) return null;
+      return this.checker.getExportSpecifierLocalTargetSymbol(p);
     }
-
-    if (ts.isNewExpression(node) && isDatePath(globalPath(node.expression))) report(node, 'new Date', FIX_CLOCK);
-    if (ts.isCallExpression(node) && isDatePath(globalPath(node.expression))) report(node, 'Date()', FIX_CLOCK);
-    // `class C extends Date {}` lets `new C()` read the clock without naming Date at the call site.
-    if (ts.isExpressionWithTypeArguments(node) && !inTypePosition(node.expression) && isDatePath(globalPath(node.expression))) {
-      report(node, 'extends Date', FIX_CLOCK);
+    if (ts.isPropertyAccessExpression(p) && p.name === id) return null;
+    if (ts.isQualifiedName(p)) {
+      // Only the leftmost name of `import X = a.b.c` reads a runtime value; type names are skipped below.
+      if (p.left !== id) return null;
     }
-  });
-  return violations;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Import boundary
-// ---------------------------------------------------------------------------------------------
-
-/** Posix-style `resolve('/', dir, spec)` without depending on node:path. */
-function resolvePosix(dir: string, spec: string): string {
-  const parts: string[] = [];
-  for (const segment of `${dir}/${spec}`.split('/')) {
-    if (segment === '' || segment === '.') continue;
-    if (segment === '..') parts.pop();
-    else parts.push(segment);
+    if (ts.isMetaProperty(p)) return null;
+    const named = p as { name?: ts.Node; propertyName?: ts.Node; label?: ts.Node };
+    if (named.name === id || named.propertyName === id || named.label === id) return null;
+    if (inTypePosition(id)) return null;
+    return this.checker.getSymbolAtLocation(id);
   }
-  return `/${parts.join('/')}`;
-}
 
-function dirnamePosix(file: string): string {
-  const i = file.lastIndexOf('/');
-  return i < 0 ? '' : file.slice(0, i);
-}
+  /** True when the symbol (as resolved by the binder) is a runtime global rather than a local declaration. */
+  private isGlobal(symbol: ts.Symbol | undefined): boolean {
+    if (!symbol) return true;
+    const decls = symbol.declarations ?? [];
+    if (symbol.flags & ts.SymbolFlags.Alias) {
+      if (decls.some(d => ts.isTypeOnlyImportOrExportDeclaration(d))) return true;
+      const target = this.checker.getAliasedSymbol(symbol);
+      if (target.declarations?.length && !(target.flags & ts.SymbolFlags.Value)) return true;
+    } else if (!(symbol.flags & ts.SymbolFlags.Value)) {
+      return true;
+    }
+    return decls.every(d => this.program.isSourceFileDefaultLibrary(d.getSourceFile()) || isAmbient(d));
+  }
 
-function staysInCore(file: string, spec: string): boolean {
-  if (!spec.startsWith('.')) return false; // packages, `@/` aliases, absolute paths
-  const resolved = resolvePosix(dirnamePosix(file), spec);
-  return resolved === CORE_DIR || resolved.startsWith(`${CORE_DIR}/`);
-}
+  private identifier(id: ts.Identifier): void {
+    const symbol = this.referencedSymbol(id);
+    if (symbol === null || !this.isGlobal(symbol)) return;
+    const name = id.text;
+    if (DOM_AND_TIMER_GLOBALS.has(name)) this.reportApi(id, name, FIX_DOM);
+    else if (name === 'require') this.globalRequire(id);
+    else if (name === 'Math' || name === 'Date') this.follow(id, [name]);
+    else if (GLOBAL_OBJECT_NAMES.has(name)) this.follow(id, []);
+  }
 
-type ModuleReference = { node: ts.Node; spec: string } | { node: ts.Node; spec: undefined; kind: string };
+  // --- Escape analysis -----------------------------------------------------------------------
 
-function moduleReferences(sf: ts.SourceFile): ModuleReference[] {
-  const refs: ModuleReference[] = [];
-  walk(sf, node => {
-    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
-      refs.push({ node, spec: staticString(node.moduleSpecifier) ?? node.moduleSpecifier.getText(sf) });
-    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
-      const arg = node.moduleReference.expression;
-      const spec = staticString(arg);
-      refs.push(spec === undefined ? { node, spec, kind: 'import = require(...)' } : { node, spec });
-    } else if (ts.isCallExpression(node)) {
-      const isImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-      const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
-      if (isImport || isRequire) {
-        const spec = staticString(node.arguments[0]);
-        refs.push(spec === undefined ? { node, spec, kind: isImport ? 'import(...)' : 'require(...)' } : { node, spec });
+  /** Label of a followed global value, for messages. */
+  private static label(gpath: GlobalPath): string {
+    return gpath.length === 0 ? 'globalThis' : gpath.join('.');
+  }
+
+  /**
+   * Member `key` of the global value `gpath`. Returns the next path to follow, or undefined when
+   * the result is harmless (or already reported).
+   */
+  private member(node: ts.Node, gpath: GlobalPath, key: string): GlobalPath | undefined {
+    if (gpath.length === 0) {
+      if (GLOBAL_OBJECT_NAMES.has(key)) return [];
+      if (DOM_AND_TIMER_GLOBALS.has(key)) this.reportApi(node, key, FIX_DOM);
+      else if (key === 'require') this.reportImport(node, `forbidden indirect "require" — ${FIX_REQUIRE}`);
+      else if (key === 'Math' || key === 'Date') return [key];
+      return undefined;
+    }
+    if (gpath[0] === 'Math') {
+      if (key === 'random') this.reportApi(node, 'Math.random', FIX_RANDOM);
+      return undefined;
+    }
+    // Date: only the deterministic static helpers are allowed (`Date.call/apply/bind` run the clock).
+    if (!DATE_ALLOWED_MEMBERS.has(key)) this.reportApi(node, `Date.${key}`, FIX_CLOCK);
+    return undefined;
+  }
+
+  private escape(node: ts.Node, gpath: GlobalPath): void {
+    this.reportApi(node, `escaping ${FileAnalysis.label(gpath)}`, FIX_ESCAPE);
+  }
+
+  /** Follows every use of a global Math / Date / global-object value starting at `start`. */
+  private follow(start: ts.Expression, gpath: GlobalPath): void {
+    const node = outermost(start);
+    const p = node.parent;
+    const isDate = gpath.length === 1 && gpath[0] === 'Date';
+
+    if (ts.isPropertyAccessExpression(p) && p.expression === node) {
+      const next = this.member(p, gpath, p.name.text);
+      if (next) this.follow(p, next);
+      return;
+    }
+    if (ts.isElementAccessExpression(p) && p.expression === node) {
+      const key = staticString(p.argumentExpression);
+      if (key === undefined) return this.escape(p, gpath);
+      const next = this.member(p, gpath, key);
+      if (next) this.follow(p, next);
+      return;
+    }
+    if (ts.isQualifiedName(p) && p.left === node) {
+      // `import M = globalThis.Math` aliases the value: always an escape.
+      return this.escape(p, gpath);
+    }
+    if (isDate && ts.isNewExpression(p) && p.expression === node) return this.reportApi(p, 'new Date', FIX_CLOCK);
+    if (isDate && ts.isCallExpression(p) && p.expression === node) return this.reportApi(p, 'Date()', FIX_CLOCK);
+    if (isDate && ts.isTaggedTemplateExpression(p) && p.tag === node) return this.reportApi(p, 'Date`...`', FIX_CLOCK);
+    if (isDate && ts.isExpressionWithTypeArguments(p)) return this.reportApi(p, 'extends Date', FIX_CLOCK);
+    if (isDate && ts.isBinaryExpression(p) && p.right === node && p.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword) return;
+    if (ts.isTypeOfExpression(p)) return;
+    if (ts.isVariableDeclaration(p) && p.initializer === node && ts.isObjectBindingPattern(p.name)) {
+      return this.destructure(p.name, gpath);
+    }
+    this.escape(node, gpath);
+  }
+
+  /** `const { floor } = Math` is a member read per element; anything else escapes. */
+  private destructure(pattern: ts.ObjectBindingPattern, gpath: GlobalPath): void {
+    for (const element of pattern.elements) {
+      if (element.dotDotDotToken) {
+        this.escape(element, gpath);
+        continue;
       }
+      const keyName = element.propertyName ?? element.name;
+      const key = ts.isIdentifier(keyName) ? keyName.text : ts.isObjectBindingPattern(keyName) || ts.isArrayBindingPattern(keyName) ? undefined : propertyKey(keyName);
+      if (key === undefined) {
+        this.escape(element, gpath);
+        continue;
+      }
+      const next = this.member(element, gpath, key);
+      if (!next) continue;
+      if (ts.isObjectBindingPattern(element.name)) this.destructure(element.name, next);
+      else this.escape(element, next);
+    }
+  }
+
+  // --- Import boundary -----------------------------------------------------------------------
+
+  private checkSpecifier(node: ts.Node | number, spec: string): void {
+    if (!staysInCore(this.file, spec)) this.reportImport(node, `forbidden import "${spec}" — ${FIX_IMPORT}`);
+  }
+
+  private checkArgument(node: ts.Node, arg: ts.Expression | undefined, kind: string): void {
+    const spec = staticString(arg);
+    if (spec === undefined) {
+      this.reportImport(node, `forbidden non-literal ${kind} (cannot be statically analysed) — ${FIX_DYNAMIC}`);
+    } else {
+      this.checkSpecifier(node, spec);
+    }
+  }
+
+  private globalRequire(id: ts.Identifier): void {
+    const p = id.parent;
+    if (ts.isCallExpression(p) && p.expression === id) this.checkArgument(p, p.arguments[0], 'require(...)');
+    else this.reportImport(id, `forbidden indirect "require" — ${FIX_REQUIRE}`);
+  }
+
+  private moduleReference(node: ts.Node): void {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+      this.checkArgument(node, node.moduleSpecifier as ts.Expression, 'module specifier');
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      this.checkArgument(node, node.moduleReference.expression, 'import = require(...)');
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      this.checkArgument(node, node.arguments[0], 'import(...)');
     } else if (ts.isImportTypeNode(node)) {
       const arg = node.argument;
-      const spec = ts.isLiteralTypeNode(arg) ? staticString(arg.literal) : undefined;
-      refs.push(spec === undefined ? { node, spec, kind: 'import(...) type' } : { node, spec });
-    }
-  });
-  return refs;
-}
-
-function importViolationsInFile(file: string, sf: ts.SourceFile): string[] {
-  const violations: string[] = [];
-  for (const ref of moduleReferences(sf)) {
-    const where = `${file}:${lineOf(sf, ref.node)}`;
-    if (ref.spec === undefined) {
-      violations.push(`${where}: forbidden non-literal ${ref.kind} (cannot be statically analysed) — ${FIX_DYNAMIC}`);
-    } else if (!staysInCore(file, ref.spec)) {
-      violations.push(`${where}: forbidden import "${ref.spec}" — ${FIX_IMPORT}`);
+      const literal = ts.isLiteralTypeNode(arg) && ts.isStringLiteral(arg.literal) ? arg.literal : undefined;
+      this.checkArgument(node, literal, 'import(...) type');
+    } else if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name)) {
+      this.checkSpecifier(node, node.name.text);
     }
   }
-  return violations;
+
+  private referenceDirectives(): void {
+    for (const ref of this.sf.referencedFiles) {
+      // `/// <reference path="x.ts" />` is relative to the file even without a leading `./`.
+      const spec = /^[./\\]/.test(ref.fileName) ? ref.fileName : `./${ref.fileName}`;
+      this.checkSpecifier(ref.pos, spec);
+    }
+    for (const ref of this.sf.typeReferenceDirectives) {
+      this.reportImport(ref.pos, `forbidden /// <reference types="${ref.fileName}" /> — ${FIX_DIRECTIVE}`);
+    }
+    for (const ref of this.sf.libReferenceDirectives) {
+      this.reportImport(ref.pos, `forbidden /// <reference lib="${ref.fileName}" /> — ${FIX_DIRECTIVE}`);
+    }
+  }
+
+  /** `import.meta` may be read, but not `import.meta.glob/globEager/resolve` or a dynamic member. */
+  private importMeta(meta: ts.MetaProperty): void {
+    const node = outermost(meta);
+    const p = node.parent;
+    let key: string | undefined;
+    if (ts.isPropertyAccessExpression(p) && p.expression === node) key = p.name.text;
+    else if (ts.isElementAccessExpression(p) && p.expression === node) key = staticString(p.argumentExpression) ?? '[dynamic]';
+    if (key !== undefined && (key === '[dynamic]' || IMPORT_META_FORBIDDEN.has(key))) {
+      this.reportImport(p, `forbidden "import.meta.${key}" — ${FIX_META}`);
+    }
+  }
+}
+
+/** True when a relative specifier from `file` resolves inside src/core/ (no clamping at the repo root). */
+function staysInCore(file: string, spec: string): boolean {
+  if (spec.includes('\\')) return false;
+  if (!/^\.{1,2}(\/|$)/.test(spec)) return false; // packages, `@/` aliases, absolute paths, `.hidden`
+  // Joining relative paths keeps leading `..` segments, so escaping the repo root never looks legal.
+  const resolved = path.posix.join(path.posix.dirname(file), spec);
+  return resolved === CORE_DIR || resolved.startsWith(CORE_PREFIX);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------------------------
 
-/** Forbidden DOM / timer / wall-clock / Math.random usage inside src/core/. */
+interface Report {
+  readonly api: string[];
+  readonly imports: string[];
+}
+
+function analyze(files: SourceFiles): Report {
+  const core = Object.keys(files).filter(file => file.startsWith(CORE_PREFIX));
+  if (core.length === 0) return { api: [], imports: [] };
+  const program = createProgram(files);
+  const checker = program.getTypeChecker();
+  const report: Report = { api: [], imports: [] };
+  for (const file of core) {
+    const sf = program.getSourceFile(VIRTUAL_ROOT + file);
+    if (!sf) throw new Error(`core-guard: ${file} was not loaded into the program`);
+    const result = new FileAnalysis(file, sf, program, checker).run();
+    report.api.push(...result.api);
+    report.imports.push(...result.imports);
+  }
+  return report;
+}
+
+/** Forbidden DOM / timer / wall-clock / Math.random usage (and escaping Math/Date/globalThis) inside src/core/. */
 export function findForbiddenApiViolations(files: SourceFiles): string[] {
-  return coreEntries(files).flatMap(([file, code]) => forbiddenApisInFile(file, parse(file, code)));
+  return analyze(files).api;
 }
 
 /** Module references from src/core/ that leave src/core/ or cannot be statically analysed. */
 export function findImportBoundaryViolations(files: SourceFiles): string[] {
-  return coreEntries(files).flatMap(([file, code]) => importViolationsInFile(file, parse(file, code)));
+  return analyze(files).imports;
 }
 
 /** All src/core/ purity violations (forbidden APIs + import boundary). Empty array means clean. */
 export function findCoreViolations(files: SourceFiles): string[] {
-  return [...findForbiddenApiViolations(files), ...findImportBoundaryViolations(files)];
+  const { api, imports } = analyze(files);
+  return [...api, ...imports];
 }
