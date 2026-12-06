@@ -92,6 +92,10 @@
  * `<window />` (read as the global). A re-export chain through `export type { X as Math }` in a
  * barrel file is resolved to the aliased value symbol (counts as local); tsc rejects its value use
  * (TS1362) and the ESM import has no runtime binding.
+ * Round-6 residual (documented, not blocking): assignment destructuring after a prior declaration
+ * (`let floor; ({ floor } = Math)`) is reported as an escape, while `const { floor } = Math` is
+ * allowed; `import Loc = location` plus a statement label also named `Loc` is conservatively
+ * reported, because labels have no checker symbol.
  */
 
 import path from 'node:path';

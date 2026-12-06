@@ -3,6 +3,11 @@
  *
  * Uses node:fs instead of Vite's `import.meta.glob`, which skips dot files and dot directories
  * (`src/core/.hidden.ts`, `src/core/.secret/evil.ts`) although tsc and Vite build them.
+ *
+ * Known limitations (round-6 residual, not blocking): a symlink whose link name is `.js` (or
+ * another non-source extension) but whose real path is a `.ts` source is classified by the real
+ * path, so the link name itself does not appear in `others`. A sibling file `src/core.ts` that
+ * could shadow `import '.'` sits outside this collector's `src/core/` tree.
  */
 
 import fs from 'node:fs';
