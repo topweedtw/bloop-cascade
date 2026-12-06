@@ -6,7 +6,7 @@ import {
 } from './core';
 import { bindInput } from './ui/input';
 import { CanvasRenderer } from './ui/renderer';
-import type { BoardRenderer, PopAnimation } from './ui/renderer-types';
+import { POP_DURATION_MS, type BoardRenderer, type PopAnimation } from './ui/renderer-types';
 import { ThreeRenderer, isWebGLAvailable } from './ui/three-renderer';
 import { loadHighScore, saveHighScore } from './ui/storage';
 import { applyStoneWall } from './ui/stone-wall';
@@ -16,7 +16,6 @@ import { createHudSnapshot, diffSideHud, shouldSaveHighScore, type SideHudSnapsh
 
 const LOCK_TICK_MS = 33;
 const CPU_STEP_MS = 120;
-const POP_MS = 300;
 
 applyStoneWall();
 
@@ -167,7 +166,7 @@ function simulate(elapsed: number): void {
   for (const side of activeSides()) {
     if (isOver()) return;
     const view = views[side];
-    if (view.animation && animationClock - view.animation.startedAt >= POP_MS) {
+    if (view.animation && animationClock - view.animation.startedAt >= POP_DURATION_MS) {
       view.animation = null;
       resolve(side);
     } else if (!view.animation && battle[side].phase === 'resolving') {
@@ -292,7 +291,7 @@ const actions = {
   rotateCCW: () => act1(rotateCCW),
   pause: togglePause,
   restart,
-  cellSize: () => board.getBoundingClientRect().width / (document.documentElement.dataset.renderer === 'webgl' ? 6.84 : 6),
+  cellSize: () => board.getBoundingClientRect().width / views.player.renderer.cellUnits,
 };
 // Input is bound to the player's canvas and the on-screen buttons only; the CPU is watch-only.
 bindInput(board, actions);

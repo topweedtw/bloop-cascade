@@ -5,6 +5,8 @@
  * render each sprite once into an off-screen canvas and then blit it with smoothing disabled.
  */
 
+import { createRng } from '../core';
+
 export const SPRITE_SIZE = 16;
 export const JEWEL_COLORS = 5;
 
@@ -166,17 +168,6 @@ function hash32(a: number, b: number, c: number): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-function mulberry32(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /**
  * 16x16 palette indices for a cracked garbage brick. The pattern depends only on the board cell
  * (cellX, cellY), so a given cell always looks the same and nothing flickers between frames.
@@ -184,7 +175,8 @@ function mulberry32(seed: number): () => number {
 export function garbagePixels(cellX: number, cellY: number): Uint8Array {
   const S = SPRITE_SIZE;
   const out = new Uint8Array(S * S);
-  const rand = mulberry32(hash32(cellX, cellY, 0x6b0b));
+  const prng = createRng(hash32(cellX, cellY, 0x6b0b));
+  const rand = (): number => prng.next();
   const set = (x: number, y: number, v: number): void => { if (x > 0 && x < S - 1 && y > 0 && y < S - 1) out[y * S + x] = v; };
   const at = (x: number, y: number): number => out[y * S + x]!;
 
