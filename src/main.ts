@@ -12,6 +12,7 @@ import { loadHighScore, saveHighScore } from './ui/storage';
 import { applyStoneWall } from './ui/stone-wall';
 import { gravityInterval, randomSeed } from './ui/pacing';
 import { garbageLabel, newCpuDriver, resultScores, resultTitle, stepCpu, type CpuDriver, type Mode } from './ui/cpu-driver';
+import { createHudSnapshot, diffSideHud, shouldSaveHighScore, type SideHudSnapshot } from './ui/hud-state';
 
 const LOCK_TICK_MS = 33;
 const CPU_STEP_MS = 120;
@@ -92,11 +93,11 @@ interface SideView {
   garbageEl: HTMLElement;
   animation: PopAnimation | null;
   lockElapsed: number;
-  shown: { score: number; chain: number; maxChain: number; phase: GameState['phase'] | undefined; pending: number; queue: number[] };
+  shown: SideHudSnapshot;
 }
 const makeView = (side: Side, renderer: BoardRenderer, nextSelector: string): SideView => ({
   side, renderer, nextCanvas: requireElement<HTMLCanvasElement>(nextSelector), scoreEl: requireElement(`#${side}-score`), garbageEl: requireElement(`#${side}-garbage`),
-  animation: null, lockElapsed: 0, shown: { score: -1, chain: -1, maxChain: -1, phase: undefined, pending: -1, queue: [] },
+  animation: null, lockElapsed: 0, shown: createHudSnapshot(),
 });
 const views: Record<Side, SideView> = {
   player: makeView('player', createRenderer(), '#next-panel'),
@@ -189,21 +190,16 @@ function simulate(elapsed: number): void {
 
 function updateSideHud(view: SideView, force: boolean): void {
   const game = battle[view.side];
-  const shown = view.shown;
-  const queue = game.nextQueue.flatMap(pair => [pair.pivot, pair.child]);
-  const queueChanged = queue.length !== shown.queue.length || queue.some((color, i) => color !== shown.queue[i]);
-  if (!force && game.score === shown.score && game.chain === shown.chain && game.maxChain === shown.maxChain && game.phase === shown.phase && game.pendingGarbage === shown.pending && !queueChanged) return;
-  Object.assign(shown, { score: game.score, chain: game.chain, maxChain: game.maxChain, phase: game.phase, pending: game.pendingGarbage });
+  const { hudChanged, previewChanged } = diffSideHud(view.shown, game, force);
+  if (!hudChanged) return;
   view.scoreEl.textContent = String(game.score);
   view.garbageEl.textContent = garbageLabel(game.pendingGarbage);
   setHidden(view.garbageEl, game.pendingGarbage <= 0);
-  if (force || queueChanged) {
-    shown.queue = queue;
+  if (previewChanged) {
     view.renderer.drawNextPanel(view.nextCanvas, game.nextQueue[0], game.nextQueue[1]);
   }
   if (view.side === 'player') {
-    // The saved high score is endless-only.
-    if (mode === 'endless' && game.score > high) high = saveHighScore(game.score);
+    if (shouldSaveHighScore(mode, game.score, high)) high = saveHighScore(game.score);
     score.textContent = String(game.score);
     highScore.textContent = String(high);
     chain.textContent = `${game.chain} / ${game.maxChain}`;
