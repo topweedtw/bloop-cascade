@@ -66,6 +66,7 @@ export class CanvasRenderer implements BoardRenderer {
   private offsetX = 0;
   private offsetY = 0;
   private dpr = 1;
+  private readonly popped = new Uint8Array(WIDTH * HEIGHT);
   private reducedMotion = false;
   private reducedMotionQuery: MediaQueryList | null = null;
   private readonly onReducedMotionChange = (event: MediaQueryListEvent): void => { this.reducedMotion = event.matches; };
@@ -107,11 +108,18 @@ export class CanvasRenderer implements BoardRenderer {
     ctx.clearRect(0, 0, this.width, this.height);
     this.drawBoard();
     const board = animation ? animation.board : state.board;
-    const popping = new Set((animation?.cells ?? []).map(cell => `${cell.x},${cell.y}`));
+    this.popped.fill(0);
+    if (animation) {
+      for (const cell of animation.cells) {
+        if (cell.x >= 0 && cell.x < WIDTH && cell.y >= 0 && cell.y < HEIGHT) {
+          this.popped[cell.y * WIDTH + cell.x] = 1;
+        }
+      }
+    }
     for (let y = 1; y < HEIGHT; y++) {
       for (let x = 0; x < WIDTH; x++) {
         const cell = board[y]![x];
-        if (cell !== null && cell !== undefined && !popping.has(`${x},${y}`)) this.drawCell(x, y, cell);
+        if (cell !== null && cell !== undefined && this.popped[y * WIDTH + x] === 0) this.drawCell(x, y, cell);
       }
     }
     if (state.phase === 'falling' && state.currentPair) {
