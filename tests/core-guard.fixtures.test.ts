@@ -447,6 +447,91 @@ const GEM_R2_MUST_PASS: readonly Case[] = [
   { name: '[gem r2 #2] Math.floor / Math.PI / Math.toString() stay legal', code: 'export const a = Math.floor(Math.PI);\nexport const s = Math.toString();\n' },
 ];
 
+// Round 3 (GPT Sol + Gemini 4 Neon XHigh): whether a namespace emits a runtime value must match
+// the real build (esbuild via Vite/Vitest, `isolatedModules: true`): a const enum inside it is
+// kept (so the namespace is a local `var`), while `declare` statements and bodiless function
+// overloads are erased (so a namespace holding only those is erased and the name stays global).
+// Percent-encoded path segments (`%2e%2e` is `..` for native ESM URL resolution) are rejected.
+/** Statements that esbuild erases from a namespace body (the namespace emits nothing). */
+const ERASED_NAMESPACE_BODIES: readonly (readonly [string, string])[] = [
+  ['declare const', 'declare const x: number;'],
+  ['export declare const', 'export declare const x: number;'],
+  ['declare function', 'declare function f(): void;'],
+  ['declare class', 'declare class C {}'],
+  ['declare enum', 'declare enum E { A }'],
+  ['declare namespace', 'declare namespace N { const y: number; }'],
+  ['bodiless function overload', 'function f(): void;'],
+];
+
+/** A global use (after an ambient declaration of the same name) that must stay forbidden. */
+const AMBIENT_GLOBAL_USES: readonly (readonly [string, string])[] = [
+  ['Math', 'declare namespace Math { function random(): number; }\nexport const r = Math.random();\n'],
+  ['Date', 'declare class Date { getTime(): number; }\ndeclare namespace Date { function now(): number; }\nexport const t = Date.now();\nexport const d = new Date();\n'],
+  ['window', 'declare namespace window { const innerWidth: number; }\nexport const w = window.innerWidth;\n'],
+  ['setTimeout', 'declare function setTimeout(cb: () => void, ms: number): number;\nexport const id = setTimeout(() => {}, 1);\n'],
+  ['performance', 'declare namespace performance { function now(): number; }\nexport const t = performance.now();\n'],
+  ['globalThis', 'declare namespace globalThis { const Math: { random(): number }; const window: any; }\nexport const r2 = globalThis.Math.random();\n'],
+  ['require', "declare function require(id: string): any;\nexport const ui = require('../ui/pacing');\n"],
+];
+
+const ROUND3_MUST_BLOCK: readonly Case[] = [
+  // Gemini r3 #1: namespace with only erased statements + ambient declaration = the real global
+  ...AMBIENT_GLOBAL_USES.flatMap(([name, use]) =>
+    ERASED_NAMESPACE_BODIES.map(([kind, body]) => ({
+      name: `[gem r3 #1] namespace ${name} { ${kind} } + ambient ${name}`,
+      code: `namespace ${name} { ${body} }\n${use}`,
+    })),
+  ),
+  { name: '[gem r3 #1] namespace Math { declare const x } alone + Math.random()', code: 'namespace Math { declare const x: number; }\nexport const r = Math.random();\n' },
+  { name: '[gem r3 #1] nested namespace Math.A { declare const x } + Math.random()', code: 'namespace Math.A { declare const x: number; }\nexport const r = Math.random();\n' },
+  { name: '[gem r3 #1] namespace window { declare const x; function f(): void; } + window', code: 'namespace window { declare const x: number; function f(): void; }\nexport const w = window.innerWidth;\n' },
+
+  // GPT r3 #2 / Gemini r3 #3: percent-encoded dot segments
+  { name: "[gpt r3 #2] import './%2e%2e/ui/pacing.ts'", code: "import './%2e%2e/ui/pacing.ts';\n" },
+  { name: "[gpt r3 #2] import './.%2e/ui/pacing.ts'", code: "import './.%2e/ui/pacing.ts';\n" },
+  { name: "[gpt r3 #2] import './sub/%2e%2e/%2e%2e/ui/pacing.ts'", code: "import './sub/%2e%2e/%2e%2e/ui/pacing.ts';\n" },
+  { name: "[r3] import './%2E%2E/ui/pacing.ts' (upper case)", code: "import './%2E%2E/ui/pacing.ts';\n" },
+  { name: "[r3] import '../core/%2e%2e/ui/pacing.ts'", code: "import '../core/%2e%2e/ui/pacing.ts';\n" },
+  { name: "[r3] import './%2e/rng' (encoded single dot)", code: "import './%2e/rng';\n" },
+  { name: "[gem r3 #3] import from './%2e%2e/ui/pacing.ts?/../../../../core/rng'", code: "import * as p from './%2e%2e/ui/pacing.ts?/../../../../core/rng';\nexport const a = p;\n" },
+  { name: "[gem r3 #3] import from './%2e%2e/ui/pacing.ts#/../../../../core/rng'", code: "import * as h from './%2e%2e/ui/pacing.ts#/../../../../core/rng';\nexport const a = h;\n" },
+  { name: "[gem r3 #3] import('./%2e%2e/ui/pacing.ts?/../../../../core/rng')", code: "export const dyn = () => import('./%2e%2e/ui/pacing.ts?/../../../../core/rng');\n" },
+  { name: "[r3] import('./%2e%2e/ui/pacing.ts')", code: "export const dyn = () => import('./%2e%2e/ui/pacing.ts');\n" },
+  { name: "[r3] export * from './%2e%2e/ui/pacing'", code: "export * from './%2e%2e/ui/pacing';\n" },
+  { name: "[r3] require('./%2e%2e/ui/pacing')", code: "export const ui = require('./%2e%2e/ui/pacing');\n" },
+  { name: '[r3] /// <reference path="%2e%2e/ui/pacing.ts" />', code: '/// <reference path="%2e%2e/ui/pacing.ts" />\nexport const a = 1;\n' },
+];
+
+/** Names GPT r3 found falsely blocked when a local namespace only holds a const enum. */
+const CONST_ENUM_NAMESPACE_NAMES = ['window', 'performance', 'require', 'setTimeout', 'Math', 'Date'] as const;
+
+const ROUND3_MUST_PASS: readonly Case[] = [
+  // GPT r3 #1: with isolatedModules a const enum is preserved, so the namespace is a local var
+  ...CONST_ENUM_NAMESPACE_NAMES.map(name => ({
+    name: `[gpt r3 #1] namespace ${name} { export const enum Flag { A = 1 } } + ${name}.Flag.A`,
+    code: `namespace ${name} { export const enum Flag { A = 1 } }\nexport const x = ${name}.Flag.A;\n`,
+  })),
+  { name: '[gpt r3 #1] namespace window { const enum F { A = 1 } } (not exported) + window', code: 'namespace window { const enum F { A = 1 } }\nexport const w = window;\n' },
+  { name: '[gpt r3 #1] namespace window { declare const x; export const enum Flag }', code: 'namespace window { declare const x: number; export const enum Flag { A = 1 } }\nexport const x = window.Flag.A;\n' },
+  // Percent signs after `?` / `#` are query / hash, not path
+  { name: "[r3] import raw from './rng.ts?raw' still legal", code: "import raw from './rng.ts?raw';\nexport const r = raw;\n" },
+  { name: "[r3] import raw from './rng.ts?raw&v=%2e%2e' (percent only in the query)", code: "import raw from './rng.ts?raw&v=%2e%2e';\nexport const r = raw;\n" },
+  // Gemini r3 suggestion #2: reference path without `./` to a dot file, ES decorator libs
+  { name: '[gem r3] /// <reference path=".hidden.ts" />', code: '/// <reference path=".hidden.ts" />\nexport const a = 1;\n' },
+  { name: '[gem r3] /// <reference path=".secret/evil.ts" />', code: '/// <reference path=".secret/evil.ts" />\nexport const a = 1;\n' },
+  { name: '[gem r3] /// <reference lib="decorators" />', code: '/// <reference lib="decorators" />\nexport const a = 1;\n' },
+  { name: '[gem r3] /// <reference lib="decorators.legacy" />', code: '/// <reference lib="decorators.legacy" />\nexport const a = 1;\n' },
+];
+
+const ROUND3_REFERENCE_MUST_BLOCK: readonly Case[] = [
+  { name: '[r3] /// <reference path="../ui/pacing.ts" /> still blocked', code: '/// <reference path="../ui/pacing.ts" />\nexport const a = 1;\n' },
+  { name: '[r3] /// <reference path="./../../ui/pacing.ts" />', code: '/// <reference path="./../../ui/pacing.ts" />\nexport const a = 1;\n' },
+  { name: '[r3] /// <reference path="/abs/x.ts" />', code: '/// <reference path="/abs/x.ts" />\nexport const a = 1;\n' },
+  { name: '[r3] /// <reference lib="dom" /> still blocked', code: '/// <reference lib="dom" />\nexport const a = 1;\n' },
+  { name: '[r3] /// <reference lib="webworker" /> still blocked', code: '/// <reference lib="webworker" />\nexport const a = 1;\n' },
+  { name: '[r3] /// <reference lib="decorators.dom" /> (not an ES lib)', code: '/// <reference lib="decorators.dom" />\nexport const a = 1;\n' },
+];
+
 /** Core keys with a JavaScript extension cannot be type-checked, so the guard must report them (not throw). */
 const JS_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs'] as const;
 
@@ -523,6 +608,26 @@ describe('core guard fixtures', () => {
   describe('round-2 gemini review: must pass', () => {
     it.each(GEM_R2_MUST_PASS)('$name', ({ code }) => {
       expect(check(code), `expected no violation for:\n${code}`).toEqual([]);
+    });
+  });
+
+  describe('round-3 review: must be blocked', () => {
+    it.each([...ROUND3_MUST_BLOCK, ...ROUND3_REFERENCE_MUST_BLOCK])('$name', ({ code }) => {
+      expect(check(code), `expected a violation for:\n${code}`).not.toEqual([]);
+    });
+  });
+
+  describe('round-3 review: must pass', () => {
+    it.each(ROUND3_MUST_PASS)('$name', ({ code }) => {
+      expect(check(code), `expected no violation for:\n${code}`).toEqual([]);
+    });
+  });
+
+  describe('round-3 review: violation messages', () => {
+    it('explains that percent-encoded import paths are not accepted', () => {
+      const [message, ...rest] = check("import './%2e%2e/ui/pacing.ts';\n");
+      expect(rest).toEqual([]);
+      expect(message).toMatch(/^src\/core\/fixture\.ts:1: forbidden import "\.\/%2e%2e\/ui\/pacing\.ts" — .*percent-encoded/);
     });
   });
 
