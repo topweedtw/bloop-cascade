@@ -3,7 +3,7 @@ import type { PairColors } from '../../core';
 import { MaterialCache } from './materials';
 import { BlobLayers } from './blobs';
 import { buildWell, lightScene } from './well';
-import { cameraDistance } from './layout';
+import { BOARD_WIDTH, cameraDistance } from './layout';
 export function configureRenderer(renderer: T.WebGLRenderer): void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.NeutralToneMapping; renderer.toneMappingExposure = 1;
@@ -37,7 +37,7 @@ export class NextTray {
       this.camera.aspect = Math.max(1, rect.width) / Math.max(1, rect.height);
       // Match the board's screen-space unit pitch, including column padding.
       const boardWidth = this.canvas.closest('.board-row')?.querySelector('#board')?.getBoundingClientRect().width;
-      const viewWidth = boardWidth ? rect.width * 6.84 / boardWidth : 2.05;
+      const viewWidth = boardWidth ? rect.width * BOARD_WIDTH / boardWidth : 2.05;
       this.camera.position.set(0, 0, cameraDistance(viewWidth, 0, this.camera.aspect) + 0.3);
       this.camera.updateProjectionMatrix();
     }

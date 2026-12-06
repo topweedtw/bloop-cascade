@@ -1,11 +1,9 @@
 import { HEIGHT, WIDTH, VISIBLE_ROWS, movePair, pairCells, type GameState, type PairColors } from '../core';
-import type { BoardRenderer, PopAnimation } from './renderer-types';
+import { POP_DURATION_MS, type BoardRenderer, type PopAnimation } from './renderer-types';
 import { drawGarbageBrick, drawJewel } from './jewel-sprites';
 
 /** Share of a cell (or preview pitch) that a jewel fills. */
 const JEWEL_FILL = 0.92;
-/** Must match POP_MS in main.ts; the animation timing is not changed by this renderer. */
-const POP_DURATION_MS = 300;
 /** Fraction of the pop animation spent flashing white before the jewel shrinks. */
 const FLASH_PORTION = 0.35;
 const STAR_COLORS = ['#ffd23a', '#ff9a1f', '#fff1a0', '#ff7a14'] as const;
@@ -65,6 +63,7 @@ function starSeed(x: number, y: number, i: number): number {
  * coordinates so sprites scale without smoothing artefacts.
  */
 export class CanvasRenderer implements BoardRenderer {
+  readonly cellUnits = WIDTH;
   private readonly context: CanvasRenderingContext2D;
   private width = 1;
   private height = 1;
@@ -73,6 +72,7 @@ export class CanvasRenderer implements BoardRenderer {
   private offsetX = 0;
   private offsetY = 0;
   private dpr = 1;
+  private readonly popped = new Uint8Array(WIDTH * HEIGHT);
   private reducedMotion = false;
   private reducedMotionQuery: MediaQueryList | null = null;
   private readonly onReducedMotionChange = (event: MediaQueryListEvent): void => { this.reducedMotion = event.matches; };
@@ -114,11 +114,18 @@ export class CanvasRenderer implements BoardRenderer {
     ctx.clearRect(0, 0, this.width, this.height);
     this.drawBoard();
     const board = animation ? animation.board : state.board;
-    const popping = new Set((animation?.cells ?? []).map(cell => `${cell.x},${cell.y}`));
+    this.popped.fill(0);
+    if (animation) {
+      for (const cell of animation.cells) {
+        if (cell.x >= 0 && cell.x < WIDTH && cell.y >= 0 && cell.y < HEIGHT) {
+          this.popped[cell.y * WIDTH + cell.x] = 1;
+        }
+      }
+    }
     for (let y = 1; y < HEIGHT; y++) {
       for (let x = 0; x < WIDTH; x++) {
         const cell = board[y]![x];
-        if (cell !== null && cell !== undefined && !popping.has(`${x},${y}`)) this.drawCell(x, y, cell);
+        if (cell !== null && cell !== undefined && this.popped[y * WIDTH + x] === 0) this.drawCell(x, y, cell);
       }
     }
     if (state.phase === 'falling' && state.currentPair) {
