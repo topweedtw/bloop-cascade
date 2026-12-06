@@ -13,7 +13,10 @@
  *    `require`), or every declaration of its symbol that creates a runtime value is in a default
  *    lib file or ambient (it or an ancestor has a `declare` modifier, which covers `declare global`
  *    / `declare module`, or it is in a `.d.ts` file; checked with the public `ts.getModifiers`
- *    API), or it is a type-only import / a symbol without a value meaning. Type-only declarations
+ *    API), or it is a type-only import / a symbol without a value meaning. Import declarations count
+ *    as runtime declarations only when they are not type-only and their target has a value, so
+ *    `import type { location }` merged with a local `const location` is local, while a type-only
+ *    import alone (or with only a `declare const`) is still the global. Type-only declarations
  *    (interface, type alias, type parameter, uninstantiated namespace, bodiless function overload)
  *    are ignored, so `interface Math {}` + `declare const Math` is still the global. A namespace
  *    is uninstantiated when esbuild erases it: its body only holds `declare` statements, bodiless
@@ -44,7 +47,10 @@
  *    specifier must match `/^\.{1,2}(\/|$)/`, contain no backslash, and resolve (posix join, no
  *    clamping above the repo root) inside `src/core/`, both as written and cut at the first `?` /
  *    `#` (`./rng.ts?raw` is fine, `../ui/x.ts?/../../core/rng` is not). A `%` in the path part
- *    (before `?` / `#`) is a violation, because native ESM decodes `%2e%2e` to `..`. Non-literal `import()` / `require()`
+ *    (before `?` / `#`) is a violation, because native ESM decodes `%2e%2e` to `..`; so is an ASCII
+ *    control character (`[\x00-\x1f\x7f]`), because the WHATWG URL parser strips tab / LF / CR
+ *    (`./.\t./ui/x.ts` loads `../ui/x.ts`). The WHATWG URL resolution itself (`new URL(spec,
+ *    file:///...)`, the native ESM view) must also stay inside `src/core/`. Non-literal `import()` / `require()`
  *    arguments, `/// <reference types>`, `/// <reference lib>` naming anything but an ES standard
  *    lib (`es5`, `es6`, `es2015`..., `es20xx.*`, `esnext`, `esnext.*`, `decorators`,
  *    `decorators.legacy`; so `dom`, `dom.*`,
@@ -96,6 +102,8 @@ const FIX_ESCAPE =
 const FIX_DATE_CONSTRUCTOR =
   '`Date.constructor` is Function and `Date.prototype.constructor` is Date; neither can be statically verified in src/core/.';
 const FIX_IMPORT = 'src/core/ must only import relative modules that stay inside src/core/.';
+const FIX_CONTROL =
+  'import paths must not contain control characters (native ESM strips tab / LF / CR, so `./.\\t./ui/x.ts` loads `../ui/x.ts`); write the path with plain characters.';
 const FIX_PERCENT =
   'percent-encoded import paths are not accepted (native ESM decodes `%2e%2e` to `..`); write the path with plain characters.';
 const FIX_DYNAMIC = 'use a string literal specifier that stays inside src/core/.';
@@ -293,6 +301,11 @@ function declaresRuntimeValue(decl: ts.Declaration): boolean {
   return true;
 }
 
+/** Declarations that bind a local name to an imported (aliased) symbol. */
+function isImportAliasDeclaration(decl: ts.Declaration): boolean {
+  return ts.isImportClause(decl) || ts.isImportSpecifier(decl) || ts.isNamespaceImport(decl) || ts.isImportEqualsDeclaration(decl);
+}
+
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
   visit(node);
   ts.forEachChild(node, child => walk(child, visit));
@@ -393,20 +406,23 @@ class FileAnalysis {
   /** True when the symbol (as resolved by the binder) is a runtime global rather than a local declaration. */
   private isGlobal(symbol: ts.Symbol | undefined): boolean {
     if (!symbol) return true;
-    const decls = symbol.declarations ?? [];
-    if (symbol.flags & ts.SymbolFlags.Alias) {
-      if (decls.some(d => ts.isTypeOnlyImportOrExportDeclaration(d))) return true;
-      const target = this.checker.getAliasedSymbol(symbol);
-      if (target.declarations?.length && !(target.flags & ts.SymbolFlags.Value)) return true;
-    } else if (!(symbol.flags & ts.SymbolFlags.Value)) {
-      return true;
-    }
+    if (!(symbol.flags & (ts.SymbolFlags.Value | ts.SymbolFlags.Alias))) return true;
     // Type-only declarations (interface, type alias, type parameter, uninstantiated namespace,
-    // overload signature without a body) are erased and never shadow the runtime global, even when
-    // they merge with an ambient value declaration of the same name.
-    return decls
-      .filter(declaresRuntimeValue)
+    // overload signature without a body, type-only import or an import of a type) are erased and
+    // never shadow the runtime global, even when they merge with an ambient value declaration of
+    // the same name. A local value merged with a type-only import (`import type { location }` +
+    // `const location`) is still local. No runtime declaration at all means the global.
+    return (symbol.declarations ?? [])
+      .filter(d => this.declaresRuntimeBinding(symbol, d))
       .every(d => this.program.isSourceFileDefaultLibrary(d.getSourceFile()) || isAmbient(d));
+  }
+
+  /** `declaresRuntimeValue`, plus: an import declaration binds a value only when it is not type-only and its target has one. */
+  private declaresRuntimeBinding(symbol: ts.Symbol, decl: ts.Declaration): boolean {
+    if (!isImportAliasDeclaration(decl)) return declaresRuntimeValue(decl);
+    if (ts.isTypeOnlyImportOrExportDeclaration(decl)) return false;
+    const target = this.checker.getAliasedSymbol(symbol);
+    return !(target.declarations?.length && !(target.flags & ts.SymbolFlags.Value));
   }
 
   private identifier(id: ts.Identifier): void {
@@ -519,8 +535,10 @@ class FileAnalysis {
   // --- Import boundary -----------------------------------------------------------------------
 
   private checkSpecifier(node: ts.Node | number, spec: string): void {
-    if (hasPercentInPath(spec)) this.reportImport(node, `forbidden import "${spec}" — ${FIX_PERCENT}`);
-    else if (!staysInCore(this.file, spec)) this.reportImport(node, `forbidden import "${spec}" — ${FIX_IMPORT}`);
+    const shown = printable(spec);
+    if (hasControlInPath(spec)) this.reportImport(node, `forbidden import "${shown}" — ${FIX_CONTROL}`);
+    else if (hasPercentInPath(spec)) this.reportImport(node, `forbidden import "${shown}" — ${FIX_PERCENT}`);
+    else if (!staysInCore(this.file, spec)) this.reportImport(node, `forbidden import "${shown}" — ${FIX_IMPORT}`);
   }
 
   private checkArgument(node: ts.Node, arg: ts.Expression | undefined, kind: string): void {
@@ -587,11 +605,25 @@ class FileAnalysis {
  * True when a relative specifier from `file` resolves inside src/core/. Both the raw specifier
  * (bundler / tsc view, which folds `?` and `#` into path segments) and the specifier cut at the
  * first `?` / `#` (standard ESM view, `../ui/x.ts?/../../core/rng` loads `../ui/x.ts`) must stay
- * inside src/core/.
+ * inside src/core/, and so must the WHATWG URL resolution used by native ESM.
  */
 function staysInCore(file: string, spec: string): boolean {
-  if (hasPercentInPath(spec)) return false;
-  return pathStaysInCore(file, spec) && pathStaysInCore(file, spec.split(/[?#]/, 1)[0]!);
+  if (hasControlInPath(spec) || hasPercentInPath(spec)) return false;
+  return pathStaysInCore(file, spec) && pathStaysInCore(file, spec.split(/[?#]/, 1)[0]!) && urlStaysInCore(file, spec);
+}
+
+/** The path part of a specifier: everything before the first `?` / `#`. */
+function pathPart(spec: string): string {
+  return spec.split(/[?#]/, 1)[0]!;
+}
+
+/**
+ * True when the path part contains an ASCII control character. The WHATWG URL parser (native
+ * ESM) removes tab / LF / CR before resolving (`./.\t./ui/x.ts` loads `../ui/x.ts`), while posix
+ * joining (and tsc) keep them in the segment name; no control character is accepted.
+ */
+function hasControlInPath(spec: string): boolean {
+  return /[\x00-\x1f\x7f]/.test(pathPart(spec));
 }
 
 /**
@@ -600,7 +632,24 @@ function staysInCore(file: string, spec: string): boolean {
  * while posix joining (and tsc) keep it as a plain name, so percent-encoded paths are rejected.
  */
 function hasPercentInPath(spec: string): boolean {
-  return spec.split(/[?#]/, 1)[0]!.includes('%');
+  return pathPart(spec).includes('%');
+}
+
+/** True when the WHATWG URL resolution of `spec` against `file` (native ESM view) is inside src/core/. */
+function urlStaysInCore(file: string, spec: string): boolean {
+  let resolved: URL;
+  try {
+    resolved = new URL(spec, `file://${VIRTUAL_ROOT}${file}`);
+  } catch {
+    return false;
+  }
+  return resolved.protocol === 'file:' && (resolved.pathname === `${VIRTUAL_ROOT}${CORE_DIR}` || resolved.pathname.startsWith(`${VIRTUAL_ROOT}${CORE_PREFIX}`));
+}
+
+/** The specifier with control characters escaped, so violation messages stay on one line. */
+function printable(spec: string): string {
+  const named: Record<string, string> = { '\t': '\\t', '\n': '\\n', '\r': '\\r' };
+  return spec.replace(/[\x00-\x1f\x7f]/g, c => named[c] ?? `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
 }
 
 /** True when a relative path from `file` resolves inside src/core/ (no clamping at the repo root). */
