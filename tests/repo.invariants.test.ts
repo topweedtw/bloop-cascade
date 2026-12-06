@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { findForbiddenApiViolations, findImportBoundaryViolations } from './helpers/core-guard';
 
 const coreFiles = import.meta.glob<string>('../src/core/**/*.ts', { query: '?raw', import: 'default', eager: true });
 const productFiles = {
@@ -6,62 +7,26 @@ const productFiles = {
   ...import.meta.glob<string>('../index.html', { query: '?raw', import: 'default', eager: true }),
 };
 
-function stripComments(source: string): string {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:\\])\/\/.*$/gm, '$1');
-}
-
-const FORBIDDEN_CORE_PATTERNS: readonly { pattern: RegExp; fix: string }[] = [
-  {
-    pattern: /\bMath\.random\b/g,
-    fix: 'Use SeededRng from src/core/rng.ts instead of Math.random() so src/core stays deterministic.',
-  },
-  {
-    pattern: /\b(?:Date\.now|new\s+Date)\b/g,
-    fix: 'Do not read wall-clock time in src/core/; pass elapsed time or ticks from src/ui/ instead.',
-  },
-  {
-    pattern: /\b(?:window|document|localStorage|sessionStorage|navigator|location|performance|matchMedia|setTimeout|setInterval|clearTimeout|clearInterval|requestAnimationFrame|cancelAnimationFrame)\b/g,
-    fix: 'src/core/ must stay pure and DOM/timer-free (also enforced by tsconfig.core.json); move browser/timer code to src/ui/.',
-  },
-];
+/** Glob keys look like `../src/core/engine.ts`; the guard expects repo-relative `src/core/engine.ts`. */
+const coreSources: Record<string, string> = Object.fromEntries(
+  Object.entries(coreFiles).map(([key, source]) => [key.replace(/^\.\.\//, ''), source]),
+);
 
 const PROHIBITED_IP_PATTERN = /puyo|\b(?:sega|compile)\b/gi;
 
 describe('repository architectural and IP invariants', () => {
   it('finds core and product source files', () => {
     expect(Object.keys(coreFiles).length).toBeGreaterThan(0);
+    expect(Object.keys(coreSources).every(file => file.startsWith('src/core/'))).toBe(true);
     expect(Object.keys(productFiles).length).toBeGreaterThan(Object.keys(coreFiles).length);
   });
 
   it('keeps src/core free of DOM, timers, wall clock, and Math.random', () => {
-    const violations: string[] = [];
-    for (const [file, raw] of Object.entries(coreFiles)) {
-      const code = stripComments(raw);
-      for (const { pattern, fix } of FORBIDDEN_CORE_PATTERNS) {
-        const found = new Set(Array.from(code.matchAll(pattern), m => m[0]));
-        for (const token of found) violations.push(`${file}: forbidden "${token}" — ${fix}`);
-      }
-    }
-    expect(violations).toEqual([]);
+    expect(findForbiddenApiViolations(coreSources)).toEqual([]);
   });
 
   it('keeps src/core imports strictly within src/core', () => {
-    const violations: string[] = [];
-    const importRe = /\b(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
-    for (const [file, raw] of Object.entries(coreFiles)) {
-      const code = stripComments(raw);
-      for (const match of code.matchAll(importRe)) {
-        const specifier = match[1] ?? match[2] ?? '';
-        if (!specifier.startsWith('./')) {
-          violations.push(
-            `${file}: forbidden import "${specifier}" — src/core/ must only import relative sibling modules inside src/core/.`,
-          );
-        }
-      }
-    }
-    expect(violations).toEqual([]);
+    expect(findImportBoundaryViolations(coreSources)).toEqual([]);
   });
 
   it('keeps prohibited commercial franchise names out of product code, styles, comments, and HTML', () => {
