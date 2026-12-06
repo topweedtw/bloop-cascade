@@ -15,8 +15,10 @@
  *    / `declare module`, or it is in a `.d.ts` file; checked with the public `ts.getModifiers`
  *    API), or it is a type-only import / a symbol without a value meaning. Type-only declarations
  *    (interface, type alias, type parameter, uninstantiated namespace, bodiless function overload)
- *    are ignored, so `interface Math {}` + `declare const Math` is still the global. Any runtime
- *    declaration (var/let/const/function/class/enum/parameter/import/instantiated namespace/
+ *    are ignored, so `interface Math {}` + `declare const Math` is still the global. A namespace
+ *    is uninstantiated when esbuild erases it: its body only holds `declare` statements, bodiless
+ *    overloads, types and the like; a const enum instantiates it (kept under `isolatedModules`).
+ *    Any runtime declaration (var/let/const/function/class/enum/parameter/import/instantiated namespace/
  *    `import X = ...`) is local. Lib SourceFiles are cached per process.
  * 2. Escape analysis instead of alias tracking. The global `Math`, `Date` and the global object
  *    (`globalThis` / `self` / `global` / `frames` / `top` / `parent`, including
@@ -41,9 +43,11 @@
  *    global `require` (which must be called directly; any other use of it is a violation). A
  *    specifier must match `/^\.{1,2}(\/|$)/`, contain no backslash, and resolve (posix join, no
  *    clamping above the repo root) inside `src/core/`, both as written and cut at the first `?` /
- *    `#` (`./rng.ts?raw` is fine, `../ui/x.ts?/../../core/rng` is not). Non-literal `import()` / `require()`
+ *    `#` (`./rng.ts?raw` is fine, `../ui/x.ts?/../../core/rng` is not). A `%` in the path part
+ *    (before `?` / `#`) is a violation, because native ESM decodes `%2e%2e` to `..`. Non-literal `import()` / `require()`
  *    arguments, `/// <reference types>`, `/// <reference lib>` naming anything but an ES standard
- *    lib (`es5`, `es6`, `es2015`..., `es20xx.*`, `esnext`, `esnext.*`; so `dom`, `dom.*`,
+ *    lib (`es5`, `es6`, `es2015`..., `es20xx.*`, `esnext`, `esnext.*`, `decorators`,
+ *    `decorators.legacy`; so `dom`, `dom.*`,
  *    `webworker`, `scripthost` are violations), and `import.meta.glob` / `globEager` /
  *    `globEagerDefault` / `resolve` are always violations. Core keys that are not `.ts` / `.tsx` /
  *    `.mts` / `.cts` (e.g. `.js` with a `.d.ts` shim) are reported instead of being type-checked;
@@ -92,6 +96,8 @@ const FIX_ESCAPE =
 const FIX_DATE_CONSTRUCTOR =
   '`Date.constructor` is Function and `Date.prototype.constructor` is Date; neither can be statically verified in src/core/.';
 const FIX_IMPORT = 'src/core/ must only import relative modules that stay inside src/core/.';
+const FIX_PERCENT =
+  'percent-encoded import paths are not accepted (native ESM decodes `%2e%2e` to `..`); write the path with plain characters.';
 const FIX_DYNAMIC = 'use a string literal specifier that stays inside src/core/.';
 const FIX_REQUIRE = 'call require only directly with a string literal that stays inside src/core/ (prefer import).';
 const FIX_DIRECTIVE = 'src/core/ must not pull in extra type or lib declarations; keep it on the ES standard libs.';
@@ -138,8 +144,11 @@ const SELF_EXPOSING_MEMBERS: ReadonlySet<string> = new Set([
 ]);
 /** Static `Date` members that read the clock or call `Date` / `Function` (`Date.constructor === Function`). */
 const DATE_FORBIDDEN_MEMBERS: ReadonlySet<string> = new Set(['now', 'call', 'apply', 'bind', 'constructor']);
-/** `^es\d+(\..+)?$` and `esnext(.*)`: lib references that only restate ES standard library types. */
-const ES_LIB_REFERENCE = /^es(\d+|next)(\..+)?$/i;
+/**
+ * `es<n>(.*)`, `esnext(.*)` and the ES decorator libs (`decorators`, `decorators.legacy`, which
+ * lib.es5.d.ts references itself): lib references that only restate ES standard library types.
+ */
+const ES_LIB_REFERENCE = /^(es(\d+|next)(\..+)?|decorators(\.legacy)?)$/i;
 const IMPORT_META_FORBIDDEN: ReadonlySet<string> = new Set(['glob', 'globEager', 'globEagerDefault', 'resolve']);
 
 const COMPILER_OPTIONS: ts.CompilerOptions = {
@@ -252,9 +261,12 @@ function isAmbient(node: ts.Node): boolean {
 }
 
 /**
- * Syntactic version of TypeScript's module instance state (public API only): a namespace is
- * instantiated (emits a runtime object) unless its body holds only types, uninstantiated
- * namespaces, const enums, non-exported `import X = ...` aliases and export declarations.
+ * Syntactic version of the module instance state, matching what esbuild (Vite / Vitest) emits
+ * under `isolatedModules: true` (public API only): a namespace is instantiated (emits a local
+ * `var`) unless its body holds only erased statements: `declare` statements, bodiless function
+ * overloads, types, uninstantiated namespaces, non-exported `import X = ...` aliases and export
+ * declarations. A const enum is kept under `isolatedModules` (TypeScript implies
+ * `preserveConstEnums`, esbuild emits it), so it instantiates the namespace.
  * When in doubt it answers "not instantiated", so the name is treated as the global (fail closed).
  */
 function isInstantiatedModule(decl: ts.ModuleDeclaration): boolean {
@@ -263,9 +275,10 @@ function isInstantiatedModule(decl: ts.ModuleDeclaration): boolean {
   if (ts.isModuleDeclaration(body)) return isInstantiatedModule(body);
   if (!ts.isModuleBlock(body)) return false;
   return body.statements.some(statement => {
+    if (ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some(m => m.kind === ts.SyntaxKind.DeclareKeyword)) return false;
+    if (ts.isFunctionDeclaration(statement) && statement.body === undefined) return false;
     if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) return false;
     if (ts.isModuleDeclaration(statement)) return isInstantiatedModule(statement);
-    if (ts.isEnumDeclaration(statement)) return !ts.getModifiers(statement)?.some(m => m.kind === ts.SyntaxKind.ConstKeyword);
     if (ts.isImportEqualsDeclaration(statement)) return !!ts.getModifiers(statement)?.some(m => m.kind === ts.SyntaxKind.ExportKeyword);
     if (ts.isExportDeclaration(statement) || ts.isEmptyStatement(statement)) return false;
     return true;
@@ -506,7 +519,8 @@ class FileAnalysis {
   // --- Import boundary -----------------------------------------------------------------------
 
   private checkSpecifier(node: ts.Node | number, spec: string): void {
-    if (!staysInCore(this.file, spec)) this.reportImport(node, `forbidden import "${spec}" — ${FIX_IMPORT}`);
+    if (hasPercentInPath(spec)) this.reportImport(node, `forbidden import "${spec}" — ${FIX_PERCENT}`);
+    else if (!staysInCore(this.file, spec)) this.reportImport(node, `forbidden import "${spec}" — ${FIX_IMPORT}`);
   }
 
   private checkArgument(node: ts.Node, arg: ts.Expression | undefined, kind: string): void {
@@ -542,8 +556,9 @@ class FileAnalysis {
 
   private referenceDirectives(): void {
     for (const ref of this.sf.referencedFiles) {
-      // `/// <reference path="x.ts" />` is relative to the file even without a leading `./`.
-      const spec = /^[./\\]/.test(ref.fileName) ? ref.fileName : `./${ref.fileName}`;
+      // `/// <reference path="x.ts" />` is relative to the file even without a leading `./`
+      // (also `.hidden.ts`); only `.` / `..` segments and absolute paths are kept as written.
+      const spec = /^(\.{1,2}(\/|$)|[/\\])/.test(ref.fileName) ? ref.fileName : `./${ref.fileName}`;
       this.checkSpecifier(ref.pos, spec);
     }
     for (const ref of this.sf.typeReferenceDirectives) {
@@ -575,7 +590,17 @@ class FileAnalysis {
  * inside src/core/.
  */
 function staysInCore(file: string, spec: string): boolean {
+  if (hasPercentInPath(spec)) return false;
   return pathStaysInCore(file, spec) && pathStaysInCore(file, spec.split(/[?#]/, 1)[0]!);
+}
+
+/**
+ * True when the path part of a specifier (before the first `?` / `#`) contains `%`. Native ESM
+ * resolves specifiers as URLs and decodes `%2e` to `.` (`./%2e%2e/ui/x.ts` loads `../ui/x.ts`),
+ * while posix joining (and tsc) keep it as a plain name, so percent-encoded paths are rejected.
+ */
+function hasPercentInPath(spec: string): boolean {
+  return spec.split(/[?#]/, 1)[0]!.includes('%');
 }
 
 /** True when a relative path from `file` resolves inside src/core/ (no clamping at the repo root). */
