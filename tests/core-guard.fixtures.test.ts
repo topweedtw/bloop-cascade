@@ -382,6 +382,74 @@ const ROUND2_MUST_PASS: readonly Case[] = [
   { name: '[r2] /// <reference lib="es5" /> and lib="es2015.iterable"', code: '/// <reference lib="es5" />\n/// <reference lib="es2015.iterable" />\nexport const a = 1;\n' },
 ];
 
+// Round 2 (Gemini 4 Neon XHigh): type-only declarations merged with ambient ones, valueOf-style
+// escapes of Math/Date/globalThis, `?` / `#` path tricks, and the backslash regression.
+const GEM_R2_MUST_BLOCK: readonly Case[] = [
+  // #1 Declaration merging: type-only declaration + ambient declaration of the same name
+  { name: '[gem r2 #1] interface Math + declare const Math', code: 'interface Math {}\ndeclare const Math: typeof globalThis.Math;\nexport const r = Math.random();\n' },
+  { name: '[gem r2 #1] type Math + declare const Math', code: 'type Math = unknown;\ndeclare const Math: typeof globalThis.Math;\nexport const r = Math.random();\n' },
+  { name: '[gem r2 #1] interface Date + declare const Date + Date.now()', code: 'interface Date {}\ndeclare const Date: typeof globalThis.Date;\nexport const t = Date.now();\n' },
+  { name: '[gem r2 #1] interface Date + declare const Date + new Date()', code: 'interface Date {}\ndeclare const Date: typeof globalThis.Date;\nexport const d = new Date();\n' },
+  { name: '[gem r2 #1] interface Date + declare class Date + new Date()', code: 'interface Date {}\ndeclare class Date {}\nexport const d = new Date();\n' },
+  { name: '[gem r2 #1] interface window + declare const window', code: 'interface window {}\ndeclare const window: any;\nexport const w = window.innerWidth;\n' },
+  { name: '[gem r2 #1] type setTimeout + declare function setTimeout', code: 'type setTimeout = unknown;\ndeclare function setTimeout(cb: () => void, ms: number): number;\nexport const id = setTimeout(() => {}, 1);\n' },
+  { name: '[gem r2 #1] uninstantiated namespace performance + declare namespace performance', code: 'namespace performance { export type T = number; }\ndeclare namespace performance { function now(): number; }\nexport const p = performance.now();\n' },
+  { name: '[gem r2 #1] nested uninstantiated namespace Math.A + declare namespace Math', code: 'namespace Math.A { export interface I {} }\ndeclare namespace Math { function random(): number; }\nexport const r = Math.random();\n' },
+  { name: '[gem r2 #1] uninstantiated namespace Date + declare function Date', code: 'namespace Date { export type T = number; }\ndeclare function Date(): string;\nexport const t = Date();\n' },
+  { name: '[gem r2 #1] type location + declare enum location', code: 'type location = unknown;\ndeclare enum location { A }\nexport const l = location;\n' },
+  { name: '[gem r2 #1] interface globalThis + declare const globalThis', code: 'interface globalThis {}\ndeclare const globalThis: any;\nexport const r2 = globalThis.Math.random();\n' },
+  { name: '[gem r2 #1] interface require + declare function require', code: "interface require {}\ndeclare function require(id: string): any;\nexport const ui = require('../ui/pacing');\n" },
+
+  // #2 valueOf-style escapes (Object.prototype members that return or expose the object)
+  { name: '[gem r2 #2] (Math.valueOf() as typeof Math).random()', code: 'export const r1 = (Math.valueOf() as typeof Math).random();\n' },
+  { name: "[gem r2 #2] Math['valueOf']()", code: "export const r2 = (Math['valueOf']() as typeof Math).random();\n" },
+  { name: '[gem r2 #2] const M = Math.valueOf()', code: 'const M = Math.valueOf() as typeof Math;\nexport const r3 = M.random();\n' },
+  { name: '[gem r2 #2] const { valueOf } = Math', code: 'const { valueOf } = Math;\nexport const v = valueOf;\n' },
+  { name: '[gem r2 #2] Math.constructor', code: 'export const c = Math.constructor;\n' },
+  { name: '[gem r2 #2] Math.__proto__', code: 'export const p = (Math as any).__proto__;\n' },
+  { name: "[gem r2 #2] Math.__lookupGetter__('x')", code: "export const g = (Math as any).__lookupGetter__('x');\n" },
+  { name: '[gem r2 #2] Math.__defineGetter__', code: "(Math as any).__defineGetter__('x', () => 1);\n" },
+  { name: '[gem r2 #2] Date.valueOf()', code: 'export const D = Date.valueOf() as typeof Date;\nexport const t = D.now();\n' },
+  { name: '[gem r2 #2] Date.__lookupSetter__', code: "export const s = (Date as any).__lookupSetter__('x');\n" },
+  { name: '[gem r2 #2] globalThis.valueOf().Math.random()', code: 'export const r4 = (globalThis.valueOf() as typeof globalThis).Math.random();\n' },
+  { name: '[gem r2 #2] globalThis.valueOf().Date.now()', code: 'export const t = (globalThis.valueOf() as typeof globalThis).Date.now();\n' },
+  { name: '[gem r2 #2] new (globalThis.valueOf()).Date()', code: 'export const d = new (globalThis.valueOf() as typeof globalThis).Date();\n' },
+  { name: '[gem r2 #2] globalThis.valueOf().window', code: 'export const w = (globalThis.valueOf() as any).window;\n' },
+  { name: '[gem r2 #2] globalThis.valueOf().setTimeout', code: 'export const st = (globalThis.valueOf() as any).setTimeout;\n' },
+  { name: "[gem r2 #2] globalThis.valueOf().require('../ui/pacing')", code: "export const ui = (globalThis.valueOf() as any).require('../ui/pacing');\n" },
+  { name: "[gem r2 #2] globalThis['valueOf']()", code: "export const g = (globalThis['valueOf']() as any).Math.random();\n" },
+  { name: '[gem r2 #2] self.valueOf()', code: 'declare const self: any;\nexport const r = self.valueOf().Math.random();\n' },
+  { name: '[gem r2 #2] global.valueOf()', code: 'declare const global: any;\nexport const r = global.valueOf().Math.random();\n' },
+  { name: '[gem r2 #2] globalThis.constructor', code: 'export const c = globalThis.constructor;\n' },
+  { name: '[gem r2 #2] globalThis.__proto__', code: 'export const p = (globalThis as any).__proto__;\n' },
+  { name: '[gem r2 #2] globalThis.frames.Math.random()', code: 'export const r = (globalThis as any).frames.Math.random();\n' },
+  { name: '[gem r2 #2] globalThis.top.window', code: 'export const w = (globalThis as any).top.window;\n' },
+  { name: '[gem r2 #2] globalThis.parent.Date.now()', code: 'export const t = (globalThis as any).parent.Date.now();\n' },
+
+  // #3 `?` / `#` segments: posix join folds them, standard ESM truncates the path at them
+  { name: "[gem r2 #3] import from '../ui/pacing.ts?/../../core/rng'", code: "import * as p from '../ui/pacing.ts?/../../core/rng';\nexport const a = p;\n" },
+  { name: "[gem r2 #3] import from '../ui/pacing.ts#/../../core/rng'", code: "import * as h from '../ui/pacing.ts#/../../core/rng';\nexport const a = h;\n" },
+  { name: "[gem r2 #3] import('../ui/pacing.ts?/../../core/rng')", code: "export const dyn = () => import('../ui/pacing.ts?/../../core/rng');\n" },
+  { name: "[gem r2 #3] import('../ui/pacing.ts#/../../core/rng')", code: "export const dyn = () => import('../ui/pacing.ts#/../../core/rng');\n" },
+  { name: "[gem r2 #3] export * from '../ui/pacing?x=/../../core/rng'", code: "export * from '../ui/pacing?x=/../../core/rng';\n" },
+
+  // Suggestion: backslash check regression (the leading `./` passes the relative-specifier regex)
+  { name: String.raw`[gem r2] import './..\\ui\\pacing'`, code: String.raw`import './..\\ui\\pacing';` + '\n' },
+];
+
+const GEM_R2_MUST_PASS: readonly Case[] = [
+  { name: '[gem r2 #1] export interface window + export const window (runtime const)', code: 'export interface window { x: number }\nexport const window: window = { x: 1 };\nexport const w = window.x;\n' },
+  { name: '[gem r2 #1] instantiated namespace Date { export const x = 1 }', code: 'namespace Date { export const x = 1; }\nexport const y = Date.x;\n' },
+  { name: '[gem r2 #1] interface Date + instantiated namespace Date', code: 'interface Date { id: number }\nnamespace Date { export const x = 1; }\nexport const y = Date.x;\n' },
+  { name: '[gem r2 #1] interface Math + class Math (runtime class)', code: 'interface Math { r(): number }\nclass Math { r() { return 1; } }\nexport const r = new Math().r();\n' },
+  { name: "[gem r2 #3] import raw from './rng.ts?raw'", code: "import raw from './rng.ts?raw';\nexport const r = raw;\n" },
+  { name: "[gem r2 #3] import('./rng.ts?raw')", code: "export const r = () => import('./rng.ts?raw');\n" },
+  { name: '[gem r2 #2] Math.floor / Math.PI / Math.toString() stay legal', code: 'export const a = Math.floor(Math.PI);\nexport const s = Math.toString();\n' },
+];
+
+/** Core keys with a JavaScript extension cannot be type-checked, so the guard must report them (not throw). */
+const JS_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs'] as const;
+
 describe('core guard fixtures', () => {
   it('treats the virtual repo context (core files + DOM-using src/ui files) as clean', () => {
     expect(findCoreViolations(CONTEXT)).toEqual([]);
@@ -443,6 +511,35 @@ describe('core guard fixtures', () => {
   describe('round-2 review: must pass', () => {
     it.each(ROUND2_MUST_PASS)('$name', ({ code }) => {
       expect(check(code), `expected no violation for:\n${code}`).toEqual([]);
+    });
+  });
+
+  describe('round-2 gemini review: must be blocked', () => {
+    it.each(GEM_R2_MUST_BLOCK)('$name', ({ code }) => {
+      expect(check(code), `expected a violation for:\n${code}`).not.toEqual([]);
+    });
+  });
+
+  describe('round-2 gemini review: must pass', () => {
+    it.each(GEM_R2_MUST_PASS)('$name', ({ code }) => {
+      expect(check(code), `expected no violation for:\n${code}`).toEqual([]);
+    });
+  });
+
+  describe('round-2 gemini review: JavaScript files in src/core/', () => {
+    it.each(JS_EXTENSIONS)('reports src/core/*.%s (with a .d.ts shim) instead of throwing', ext => {
+      const files = {
+        ...CONTEXT,
+        [`src/core/probe.${ext}`]: "import { a } from '../ui/pacing';\nexport const r = Math.random() + a;\n",
+        'src/core/probe.d.ts': 'export declare const r: number;\n',
+        [FIXTURE]: `import { r } from './probe.${ext}';\nexport const x = r;\n`,
+      };
+      let violations: string[] = [];
+      expect(() => {
+        violations = findCoreViolations(files);
+      }).not.toThrow();
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toMatch(new RegExp(`^src/core/probe\\.${ext}: .*\\.ts/\\.tsx/\\.mts/\\.cts`));
     });
   });
 });
