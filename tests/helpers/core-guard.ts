@@ -10,19 +10,26 @@
  *    `ts.Program` (options mirror tsconfig.core.json: ES2022 lib, `types: []`, Bundler resolution;
  *    every file is forced to be a module, as Vite treats it) and asks the TypeChecker what each
  *    identifier refers to. An identifier refers to a global when it has no symbol (e.g. `window`,
- *    `require`), or every declaration of its symbol is in a default lib file or ambient (it or an
- *    ancestor has a `declare` modifier, which covers `declare global` / `declare module`, or it is
- *    in a `.d.ts` file; checked with the public `ts.getModifiers` API), or it is a type-only
- *    import / a symbol without a value meaning. Any runtime declaration (var/let/const/function/class/enum/parameter/import/
- *    namespace export/`import X = ...`) is local. Lib SourceFiles are cached per process.
+ *    `require`), or every declaration of its symbol that creates a runtime value is in a default
+ *    lib file or ambient (it or an ancestor has a `declare` modifier, which covers `declare global`
+ *    / `declare module`, or it is in a `.d.ts` file; checked with the public `ts.getModifiers`
+ *    API), or it is a type-only import / a symbol without a value meaning. Type-only declarations
+ *    (interface, type alias, type parameter, uninstantiated namespace, bodiless function overload)
+ *    are ignored, so `interface Math {}` + `declare const Math` is still the global. Any runtime
+ *    declaration (var/let/const/function/class/enum/parameter/import/instantiated namespace/
+ *    `import X = ...`) is local. Lib SourceFiles are cached per process.
  * 2. Escape analysis instead of alias tracking. The global `Math`, `Date` and the global object
- *    (`globalThis` / `self` / `global`, including `globalThis.globalThis...`) may only be used as
+ *    (`globalThis` / `self` / `global` / `frames` / `top` / `parent`, including
+ *    `globalThis.globalThis...`) may only be used as
  *    the object of a member access with a statically known key (identifier, or a string /
  *    no-substitution template literal after `unwrap`). `Date` may also be called through `new`,
  *    a call or a tag (all reported as wall-clock reads), used with `instanceof`, or `typeof`.
  *    Any other use (alias, argument, array/object element, dynamic key, `x || Math`, `export`,
  *    destructuring with a rest element or a dynamic key, ...) is reported as an escape that cannot
- *    be statically verified. `Math.random` is the only forbidden Math member. The forbidden static
+ *    be statically verified. On Math, Date and the global object, the Object.prototype members
+ *    `valueOf` (returns the object itself), `constructor`, `__proto__`, `__defineGetter__`,
+ *    `__defineSetter__`, `__lookupGetter__` and `__lookupSetter__` are escapes too. Apart from
+ *    those, `Math.random` is the only forbidden Math member. The forbidden static
  *    `Date` members are `now` (clock), `call` / `apply` / `bind` (call Date) and `constructor`
  *    (Function); every other static key (`UTC`, `parse`, `prototype`, `name`, `length`,
  *    `toString`, ...) is allowed. `Date.prototype` is followed one step further so that
@@ -33,11 +40,14 @@
  *    `import()`, import types, `declare module '...'`, `/// <reference path>`, and calls of the
  *    global `require` (which must be called directly; any other use of it is a violation). A
  *    specifier must match `/^\.{1,2}(\/|$)/`, contain no backslash, and resolve (posix join, no
- *    clamping above the repo root) inside `src/core/`. Non-literal `import()` / `require()`
+ *    clamping above the repo root) inside `src/core/`, both as written and cut at the first `?` /
+ *    `#` (`./rng.ts?raw` is fine, `../ui/x.ts?/../../core/rng` is not). Non-literal `import()` / `require()`
  *    arguments, `/// <reference types>`, `/// <reference lib>` naming anything but an ES standard
  *    lib (`es5`, `es6`, `es2015`..., `es20xx.*`, `esnext`, `esnext.*`; so `dom`, `dom.*`,
  *    `webworker`, `scripthost` are violations), and `import.meta.glob` / `globEager` /
- *    `globEagerDefault` / `resolve` are always violations.
+ *    `globEagerDefault` / `resolve` are always violations. Core keys that are not `.ts` / `.tsx` /
+ *    `.mts` / `.cts` (e.g. `.js` with a `.d.ts` shim) are reported instead of being type-checked;
+ *    tests/repo.invariants.test.ts also requires that no such file exists on disk.
  *
  * `unwrap` (parentheses, `as`, `satisfies`, `!`, `<T>x`, last operand of a comma) is shared by every
  * position: member objects, keys, require/import arguments and import.meta accesses.
@@ -56,6 +66,11 @@
  * member reads and variable destructuring of it are checked. `import.meta` may be aliased or
  * destructured (`const meta = import.meta; meta.glob(...)`); only direct `import.meta.<key>`
  * reads are checked (round-2 review could not confirm that Vite expands the aliased form).
+ * Accepted false positives (rare in src/core/): `x.constructor === Date` and `'floor' in Math`
+ * (Math/Date as a comparison / `in` operand is an escape); lowercase intrinsic `.tsx` tags such as
+ * `<window />` (read as the global). A re-export chain through `export type { X as Math }` in a
+ * barrel file is resolved to the aliased value symbol (counts as local); tsc rejects its value use
+ * (TS1362) and the ESM import has no runtime binding.
  */
 
 import path from 'node:path';
@@ -81,6 +96,9 @@ const FIX_DYNAMIC = 'use a string literal specifier that stays inside src/core/.
 const FIX_REQUIRE = 'call require only directly with a string literal that stays inside src/core/ (prefer import).';
 const FIX_DIRECTIVE = 'src/core/ must not pull in extra type or lib declarations; keep it on the ES standard libs.';
 const FIX_META = 'Vite expands import.meta.glob/resolve at build time and can pull files from outside src/core/.';
+const FIX_EXTENSION = 'src/core/ only allows .ts/.tsx/.mts/.cts sources (JavaScript files cannot be checked by this guard).';
+/** Source extensions the guard can type-check (`.d.ts` and friends end in one of them). */
+const CORE_SOURCE_EXTENSION = /\.(ts|tsx|mts|cts)$/;
 
 const DOM_AND_TIMER_GLOBALS: ReadonlySet<string> = new Set([
   'window',
@@ -99,8 +117,25 @@ const DOM_AND_TIMER_GLOBALS: ReadonlySet<string> = new Set([
   'cancelAnimationFrame',
 ]);
 
-/** Global identifiers that evaluate to the global object itself (`globalThis.Math` === `Math`). */
-const GLOBAL_OBJECT_NAMES: ReadonlySet<string> = new Set(['globalThis', 'self', 'global']);
+/**
+ * Global identifiers that evaluate to the global object itself (`globalThis.Math` === `Math`).
+ * In a browser top-level window, `frames`, `top` and `parent` are the window as well.
+ */
+const GLOBAL_OBJECT_NAMES: ReadonlySet<string> = new Set(['globalThis', 'self', 'global', 'frames', 'top', 'parent']);
+/**
+ * Object.prototype members that return or expose the object itself (`Math.valueOf() === Math`,
+ * `globalThis.valueOf() === globalThis`) or its prototype / constructor. Reading them from Math,
+ * Date or the global object is an escape (`Date.constructor` keeps its own message).
+ */
+const SELF_EXPOSING_MEMBERS: ReadonlySet<string> = new Set([
+  'valueOf',
+  'constructor',
+  '__proto__',
+  '__defineGetter__',
+  '__defineSetter__',
+  '__lookupGetter__',
+  '__lookupSetter__',
+]);
 /** Static `Date` members that read the clock or call `Date` / `Function` (`Date.constructor === Function`). */
 const DATE_FORBIDDEN_MEMBERS: ReadonlySet<string> = new Set(['now', 'call', 'apply', 'bind', 'constructor']);
 /** `^es\d+(\..+)?$` and `esnext(.*)`: lib references that only restate ES standard library types. */
@@ -216,6 +251,35 @@ function isAmbient(node: ts.Node): boolean {
   return false;
 }
 
+/**
+ * Syntactic version of TypeScript's module instance state (public API only): a namespace is
+ * instantiated (emits a runtime object) unless its body holds only types, uninstantiated
+ * namespaces, const enums, non-exported `import X = ...` aliases and export declarations.
+ * When in doubt it answers "not instantiated", so the name is treated as the global (fail closed).
+ */
+function isInstantiatedModule(decl: ts.ModuleDeclaration): boolean {
+  const body = decl.body;
+  if (!body) return false;
+  if (ts.isModuleDeclaration(body)) return isInstantiatedModule(body);
+  if (!ts.isModuleBlock(body)) return false;
+  return body.statements.some(statement => {
+    if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) return false;
+    if (ts.isModuleDeclaration(statement)) return isInstantiatedModule(statement);
+    if (ts.isEnumDeclaration(statement)) return !ts.getModifiers(statement)?.some(m => m.kind === ts.SyntaxKind.ConstKeyword);
+    if (ts.isImportEqualsDeclaration(statement)) return !!ts.getModifiers(statement)?.some(m => m.kind === ts.SyntaxKind.ExportKeyword);
+    if (ts.isExportDeclaration(statement) || ts.isEmptyStatement(statement)) return false;
+    return true;
+  });
+}
+
+/** True when the declaration creates a runtime value (anything except erased, type-only declarations). */
+function declaresRuntimeValue(decl: ts.Declaration): boolean {
+  if (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl) || ts.isTypeParameterDeclaration(decl)) return false;
+  if (ts.isModuleDeclaration(decl)) return isInstantiatedModule(decl);
+  if (ts.isFunctionDeclaration(decl)) return decl.body !== undefined;
+  return true;
+}
+
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
   visit(node);
   ts.forEachChild(node, child => walk(child, visit));
@@ -324,7 +388,12 @@ class FileAnalysis {
     } else if (!(symbol.flags & ts.SymbolFlags.Value)) {
       return true;
     }
-    return decls.every(d => this.program.isSourceFileDefaultLibrary(d.getSourceFile()) || isAmbient(d));
+    // Type-only declarations (interface, type alias, type parameter, uninstantiated namespace,
+    // overload signature without a body) are erased and never shadow the runtime global, even when
+    // they merge with an ambient value declaration of the same name.
+    return decls
+      .filter(declaresRuntimeValue)
+      .every(d => this.program.isSourceFileDefaultLibrary(d.getSourceFile()) || isAmbient(d));
   }
 
   private identifier(id: ts.Identifier): void {
@@ -351,19 +420,22 @@ class FileAnalysis {
   private member(node: ts.Node, gpath: GlobalPath, key: string): GlobalPath | undefined {
     if (gpath.length === 0) {
       if (GLOBAL_OBJECT_NAMES.has(key)) return [];
-      if (DOM_AND_TIMER_GLOBALS.has(key)) this.reportApi(node, key, FIX_DOM);
+      if (SELF_EXPOSING_MEMBERS.has(key)) this.escape(node, gpath);
+      else if (DOM_AND_TIMER_GLOBALS.has(key)) this.reportApi(node, key, FIX_DOM);
       else if (key === 'require') this.reportImport(node, `forbidden indirect "require" — ${FIX_REQUIRE}`);
       else if (key === 'Math' || key === 'Date') return [key];
       return undefined;
     }
     if (gpath[0] === 'Math') {
       if (key === 'random') this.reportApi(node, 'Math.random', FIX_RANDOM);
+      else if (SELF_EXPOSING_MEMBERS.has(key)) this.escape(node, gpath);
       return undefined;
     }
     if (gpath.length === 1) {
       // Date: `now` reads the clock, `call/apply/bind` call Date, `constructor` is Function.
       if (key === 'constructor') this.reportApi(node, 'Date.constructor', FIX_DATE_CONSTRUCTOR);
       else if (DATE_FORBIDDEN_MEMBERS.has(key)) this.reportApi(node, `Date.${key}`, FIX_CLOCK);
+      else if (SELF_EXPOSING_MEMBERS.has(key)) this.escape(node, gpath);
       else if (key === 'prototype') return DATE_PROTOTYPE;
       return undefined;
     }
@@ -496,8 +568,18 @@ class FileAnalysis {
   }
 }
 
-/** True when a relative specifier from `file` resolves inside src/core/ (no clamping at the repo root). */
+/**
+ * True when a relative specifier from `file` resolves inside src/core/. Both the raw specifier
+ * (bundler / tsc view, which folds `?` and `#` into path segments) and the specifier cut at the
+ * first `?` / `#` (standard ESM view, `../ui/x.ts?/../../core/rng` loads `../ui/x.ts`) must stay
+ * inside src/core/.
+ */
 function staysInCore(file: string, spec: string): boolean {
+  return pathStaysInCore(file, spec) && pathStaysInCore(file, spec.split(/[?#]/, 1)[0]!);
+}
+
+/** True when a relative path from `file` resolves inside src/core/ (no clamping at the repo root). */
+function pathStaysInCore(file: string, spec: string): boolean {
   if (spec.includes('\\')) return false;
   if (!/^\.{1,2}(\/|$)/.test(spec)) return false; // packages, `@/` aliases, absolute paths, `.hidden`
   // Joining relative paths keeps leading `..` segments, so escaping the repo root never looks legal.
@@ -515,11 +597,19 @@ interface Report {
 }
 
 function analyze(files: SourceFiles): Report {
-  const core = Object.keys(files).filter(file => file.startsWith(CORE_PREFIX));
-  if (core.length === 0) return { api: [], imports: [] };
-  const program = createProgram(files);
-  const checker = program.getTypeChecker();
   const report: Report = { api: [], imports: [] };
+  const checkable: Record<string, string> = {};
+  for (const [file, code] of Object.entries(files)) {
+    if (file.startsWith(CORE_PREFIX) && !CORE_SOURCE_EXTENSION.test(file)) {
+      report.imports.push(`${file}: forbidden file type — ${FIX_EXTENSION}`);
+    } else {
+      checkable[file] = code;
+    }
+  }
+  const core = Object.keys(checkable).filter(file => file.startsWith(CORE_PREFIX));
+  if (core.length === 0) return report;
+  const program = createProgram(checkable);
+  const checker = program.getTypeChecker();
   for (const file of core) {
     const sf = program.getSourceFile(VIRTUAL_ROOT + file);
     if (!sf) throw new Error(`core-guard: ${file} was not loaded into the program`);

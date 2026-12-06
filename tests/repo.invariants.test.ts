@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { findCoreViolations, findForbiddenApiViolations, findImportBoundaryViolations } from './helpers/core-guard';
 
 const coreFiles = import.meta.glob<string>('../src/core/**/*.{ts,tsx,mts,cts}', { query: '?raw', import: 'default', eager: true });
+/** JavaScript sources in src/core/ (with a `.d.ts` shim) would bypass both the guard and tsconfig.core.json. */
+const coreJsFiles = import.meta.glob('../src/core/**/*.{js,jsx,mjs,cjs}');
 const productFiles = {
-  ...import.meta.glob<string>('../src/**/*.{ts,css}', { query: '?raw', import: 'default', eager: true }),
+  ...import.meta.glob<string>('../src/**/*.{ts,tsx,mts,cts,css}', { query: '?raw', import: 'default', eager: true }),
   ...import.meta.glob<string>('../index.html', { query: '?raw', import: 'default', eager: true }),
 };
 
@@ -26,11 +28,20 @@ describe('repository architectural and IP invariants', () => {
   });
 
   it('keeps src/core free of DOM, timers, wall clock, and Math.random', () => {
+    expect(Object.keys(coreSources).length).toBeGreaterThan(0);
     expect(findForbiddenApiViolations(coreSources)).toEqual([]);
   });
 
   it('keeps src/core imports strictly within src/core', () => {
+    expect(Object.keys(coreSources).length).toBeGreaterThan(0);
     expect(findImportBoundaryViolations(coreSources)).toEqual([]);
+  });
+
+  it('keeps JavaScript files out of src/core', () => {
+    expect(
+      Object.keys(coreJsFiles),
+      'src/core/ only allows .ts/.tsx/.mts/.cts sources; .js/.jsx/.mjs/.cjs files (even with a .d.ts) are not checked by the purity guard or tsconfig.core.json',
+    ).toEqual([]);
   });
 
   it.each(CORE_EXTENSIONS)('checks src/core/*.%s files for forbidden APIs and imports', ext => {
