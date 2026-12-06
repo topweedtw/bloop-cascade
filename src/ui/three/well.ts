@@ -46,7 +46,8 @@ export function buildWell(cache: MaterialCache, width = 6, height = 12, frame = 
 export function lightScene(scene: T.Scene, shadows: boolean): T.DirectionalLight {
   scene.add(new T.HemisphereLight('#ffffff', '#b4a2d0', 0.85));
   const key = new T.DirectionalLight('#ffffff', 2.4); key.position.set(-4, 7, 10); key.castShadow = shadows;
-  key.shadow.mapSize.set(matchMedia('(pointer: coarse)').matches ? 512 : 1024, matchMedia('(pointer: coarse)').matches ? 512 : 1024);
+  const shadowSize = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 512 : 1024;
+  key.shadow.mapSize.set(shadowSize, shadowSize);
   key.shadow.camera.left = -5; key.shadow.camera.right = 5; key.shadow.camera.top = 8; key.shadow.camera.bottom = -8;
   key.shadow.normalBias = 0.015; key.shadow.radius = 3; key.shadow.bias = -0.0002; scene.add(key);
   const fill = new T.DirectionalLight('#e6eeff', 0.35); fill.position.set(6, 1, 8); scene.add(fill);

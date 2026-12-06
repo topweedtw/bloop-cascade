@@ -5,17 +5,17 @@ import {
   type BattleState, type GameState, type Side,
 } from './core';
 import { bindInput } from './ui/input';
-import { CanvasRenderer } from './ui/renderer';
-import type { BoardRenderer, PopAnimation } from './ui/renderer-types';
+import { CanvasRenderer, replaceCanvas } from './ui/renderer';
+import { POP_DURATION_MS, type BoardRenderer, type PopAnimation } from './ui/renderer-types';
 import { ThreeRenderer, isWebGLAvailable } from './ui/three-renderer';
 import { loadHighScore, saveHighScore } from './ui/storage';
 import { applyStoneWall } from './ui/stone-wall';
 import { gravityInterval, randomSeed } from './ui/pacing';
 import { garbageLabel, newCpuDriver, resultScores, resultTitle, stepCpu, type CpuDriver, type Mode } from './ui/cpu-driver';
+import { createHudSnapshot, diffSideHud, shouldSaveHighScore, type SideHudSnapshot } from './ui/hud-state';
 
 const LOCK_TICK_MS = 33;
 const CPU_STEP_MS = 120;
-const POP_MS = 300;
 
 applyStoneWall();
 
@@ -75,9 +75,7 @@ function createRenderer(): BoardRenderer {
       return webgl;
     } catch (error) {
       console.warn('WebGL renderer unavailable, using 2D canvas.', error);
-      const replacement = board.cloneNode(false) as HTMLCanvasElement;
-      board.replaceWith(replacement);
-      board = replacement;
+      board = replaceCanvas(board);
     }
   }
   document.documentElement.dataset.renderer = 'canvas2d';
@@ -93,11 +91,11 @@ interface SideView {
   garbageEl: HTMLElement;
   animation: PopAnimation | null;
   lockElapsed: number;
-  shown: { score: number; chain: number; maxChain: number; phase: GameState['phase'] | undefined; pending: number; queue: number[] };
+  shown: SideHudSnapshot;
 }
 const makeView = (side: Side, renderer: BoardRenderer, nextSelector: string): SideView => ({
   side, renderer, nextCanvas: requireElement<HTMLCanvasElement>(nextSelector), scoreEl: requireElement(`#${side}-score`), garbageEl: requireElement(`#${side}-garbage`),
-  animation: null, lockElapsed: 0, shown: { score: -1, chain: -1, maxChain: -1, phase: undefined, pending: -1, queue: [] },
+  animation: null, lockElapsed: 0, shown: createHudSnapshot(),
 });
 const views: Record<Side, SideView> = {
   player: makeView('player', createRenderer(), '#next-panel'),
@@ -166,7 +164,7 @@ function simulate(elapsed: number): void {
   for (const side of activeSides()) {
     if (isOver()) return;
     const view = views[side];
-    if (view.animation && animationClock - view.animation.startedAt >= POP_MS) {
+    if (view.animation && animationClock - view.animation.startedAt >= POP_DURATION_MS) {
       view.animation = null;
       resolve(side);
     } else if (!view.animation && battle[side].phase === 'resolving') {
@@ -190,21 +188,16 @@ function simulate(elapsed: number): void {
 
 function updateSideHud(view: SideView, force: boolean): void {
   const game = battle[view.side];
-  const shown = view.shown;
-  const queue = game.nextQueue.flatMap(pair => [pair.pivot, pair.child]);
-  const queueChanged = queue.length !== shown.queue.length || queue.some((color, i) => color !== shown.queue[i]);
-  if (!force && game.score === shown.score && game.chain === shown.chain && game.maxChain === shown.maxChain && game.phase === shown.phase && game.pendingGarbage === shown.pending && !queueChanged) return;
-  Object.assign(shown, { score: game.score, chain: game.chain, maxChain: game.maxChain, phase: game.phase, pending: game.pendingGarbage });
+  const { hudChanged, previewChanged } = diffSideHud(view.shown, game, force);
+  if (!hudChanged) return;
   view.scoreEl.textContent = String(game.score);
   view.garbageEl.textContent = garbageLabel(game.pendingGarbage);
   setHidden(view.garbageEl, game.pendingGarbage <= 0);
-  if (force || queueChanged) {
-    shown.queue = queue;
+  if (previewChanged) {
     view.renderer.drawNextPanel(view.nextCanvas, game.nextQueue[0], game.nextQueue[1]);
   }
   if (view.side === 'player') {
-    // The saved high score is endless-only.
-    if (mode === 'endless' && game.score > high) high = saveHighScore(game.score);
+    if (shouldSaveHighScore(mode, game.score, high)) high = saveHighScore(game.score);
     score.textContent = String(game.score);
     highScore.textContent = String(high);
     chain.textContent = `${game.chain} / ${game.maxChain}`;
@@ -296,7 +289,7 @@ const actions = {
   rotateCCW: () => act1(rotateCCW),
   pause: togglePause,
   restart,
-  cellSize: () => board.getBoundingClientRect().width / (document.documentElement.dataset.renderer === 'webgl' ? 6.84 : 6),
+  cellSize: () => board.getBoundingClientRect().width / views.player.renderer.cellUnits,
 };
 // Input is bound to the player's canvas and the on-screen buttons only; the CPU is watch-only.
 bindInput(board, actions);
