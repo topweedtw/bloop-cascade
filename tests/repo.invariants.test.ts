@@ -12,9 +12,10 @@ const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 /**
  * src/core/ is walked with node:fs (dot files and dot directories included; Vite's
  * `import.meta.glob` skips them). Keys are repo-relative, e.g. `src/core/engine.ts`.
- * `coreOthers` holds every file that is not .ts/.tsx/.mts/.cts (e.g. `.js` with a `.d.ts` shim).
+ * `coreOthers` holds every file that is not .ts/.tsx/.mts/.cts (e.g. `.js` with a `.d.ts` shim);
+ * `coreFileViolations` lists symbolic links whose real path leaves src/core/.
  */
-const { sources: coreSources, others: coreOthers } = collectCoreFiles(REPO_ROOT);
+const { sources: coreSources, others: coreOthers, violations: coreFileViolations } = collectCoreFiles(REPO_ROOT);
 const productFiles = {
   ...import.meta.glob<string>('../src/**/*.{ts,tsx,mts,cts,css}', { query: '?raw', import: 'default', eager: true }),
   ...import.meta.glob<string>('../index.html', { query: '?raw', import: 'default', eager: true }),
@@ -82,6 +83,72 @@ describe('repository architectural and IP invariants', () => {
       expect(violations.some(v => v.startsWith('src/core/.hidden.ts:1: forbidden "Math.random"'))).toBe(true);
       expect(violations.some(v => v.startsWith('src/core/.secret/evil.ts:1: forbidden "Date.now"'))).toBe(true);
       expect(violations.some(v => v.startsWith('src/core/sub/.x/deep.mts:1: forbidden "window"'))).toBe(true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps symbolic links in src/core/ pointing inside src/core/', () => {
+    expect(coreFileViolations).toEqual([]);
+  });
+
+  it('rejects symbolic links in src/core/ whose real path leaves src/core/', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'core-links-'));
+    try {
+      const write = (file: string, code: string) => {
+        fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+        fs.writeFileSync(path.join(root, file), code);
+      };
+      // GPT r5: Node ESM loads the link at its real path, so './__review_target.ts' is src/ui/'s
+      write('src/core/rng.ts', 'export class SeededRng { next(): number { return 0; } }\n');
+      write('src/core/__review_entry.ts', "import './__review_link.ts';\nexport {};\n");
+      write('src/core/__review_target.ts', 'export {};\n');
+      write('src/ui/__review_linksource.ts', "import './__review_target.ts';\nexport const checked = true;\n");
+      write('src/ui/__review_target.ts', "console.log('REVIEW_OUTSIDE_CORE', Math.random());\nexport {};\n");
+      fs.symlinkSync('../ui/__review_linksource.ts', path.join(root, 'src/core/__review_link.ts'));
+      fs.symlinkSync('../ui', path.join(root, 'src/core/uidir'));
+      fs.symlinkSync('../../ui/__review_target.ts', path.join(root, 'src/core/uidir2.ts'));
+      fs.mkdirSync(path.join(root, 'src/core/sub'));
+      fs.symlinkSync('../../ui/__review_target.ts', path.join(root, 'src/core/sub/deep.ts'));
+      fs.symlinkSync('./missing.ts', path.join(root, 'src/core/dangling.ts'));
+
+      const { sources, others, violations } = collectCoreFiles(root);
+      expect(Object.keys(sources).sort()).toEqual(['src/core/__review_entry.ts', 'src/core/__review_target.ts', 'src/core/rng.ts']);
+      expect(others).toEqual([]);
+      expect([...violations].sort()).toEqual([
+        expect.stringMatching(/^src\/core\/__review_link\.ts: forbidden symlink leaving src\/core\/ \(real path src\/ui\/__review_linksource\.ts\)/),
+        expect.stringMatching(/^src\/core\/dangling\.ts: forbidden symlink leaving src\/core\/ \(cannot be resolved\)/),
+        expect.stringMatching(/^src\/core\/sub\/deep\.ts: forbidden symlink leaving src\/core\/ \(real path src\/ui\/__review_target\.ts\)/),
+        expect.stringMatching(/^src\/core\/uidir: forbidden symlink leaving src\/core\/ \(real path src\/ui\)/),
+        expect.stringMatching(/^src\/core\/uidir2\.ts: forbidden symlink leaving src\/core\/ \(real path src\/ui\/__review_target\.ts\)/),
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('analyses symbolic links that stay inside src/core/ at their real path', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'core-links-'));
+    try {
+      const write = (file: string, code: string) => {
+        fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+        fs.writeFileSync(path.join(root, file), code);
+      };
+      const real = "import { SeededRng } from '../rng';\nexport const r = new SeededRng().next();\n";
+      write('src/core/rng.ts', 'export class SeededRng { next(): number { return 0; } }\n');
+      write('src/core/sub/real.ts', real);
+      write('src/core/entry.ts', "import { r } from './alias';\nimport { r as r2 } from './subalias/real';\nexport const x = r + r2;\n");
+      fs.symlinkSync('sub/real.ts', path.join(root, 'src/core/alias.ts'));
+      fs.symlinkSync('sub', path.join(root, 'src/core/subalias'));
+
+      const { sources, others, violations } = collectCoreFiles(root);
+      expect(violations).toEqual([]);
+      expect(others).toEqual([]);
+      // `../rng` is resolved from src/core/sub/ (the real path), not from src/core/ (the link)
+      expect(Object.keys(sources).sort()).toEqual(['src/core/entry.ts', 'src/core/rng.ts', 'src/core/sub/real.ts']);
+      expect(findCoreViolations(sources)).toEqual([]);
+      // Read at the link path, the same text would leave src/core/
+      expect(findCoreViolations({ ...sources, 'src/core/alias.ts': real })).not.toEqual([]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

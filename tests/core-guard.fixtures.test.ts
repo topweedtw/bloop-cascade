@@ -651,6 +651,78 @@ const ROUND4_TYPE_ONLY_MUST_BLOCK: readonly Case[] = [
   { name: '[r4] import type { top } + declare const top + top.Math.random()', code: "import type { top } from './r4-types';\ndeclare const top: any;\nexport const r = top.Math.random();\n" },
 ];
 
+// ---------------------------------------------------------------------------------------------
+// Round 5 review
+// ---------------------------------------------------------------------------------------------
+
+const ROUND5_INSTANTIATION_MUST_BLOCK: readonly Case[] = [
+  // Gemini r5 #1: an instantiation expression `expr<T>` is an ExpressionWithTypeArguments; its
+  // expression is evaluated at runtime (only the type arguments are erased)
+  {
+    name: '[gem r5 #1] IIFE<string> with Math.random() and Date.now()',
+    code: 'export const f = (() => {\n  const r = Math.random();\n  return <T>(tag: T) => ({ tag, r, now: Date.now() });\n})()<string>;\n',
+  },
+  { name: '[gem r5 #1] (class<T> { r = Math.random() })<number>', code: 'export const C = (class<T> {\n  readonly r = Math.random();\n  v?: T;\n})<number>;\n' },
+  { name: '[gem r5 #1] (class<T> { t = Date.now() })<number>', code: 'export const C = (class<T> {\n  readonly t = Date.now();\n  v?: T;\n})<number>;\n' },
+  { name: '[gem r5 #1] IIFE<string> with new Date() / Date()', code: 'export const f = (() => {\n  const a = new Date().getTime();\n  const b = Date();\n  return <T>(t: T) => [t, a, b];\n})()<string>;\n' },
+  { name: '[gem r5 #1] (<T>() => globalThis)<string>', code: 'export const g = (<T>() => globalThis)<string>;\n' },
+  { name: '[gem r5 #1] IIFE<string> reading globalThis.setTimeout', code: 'export const f = (() => {\n  const g = globalThis as unknown as { setTimeout?: unknown };\n  return <T>(t: T) => [t, typeof g.setTimeout];\n})()<string>;\n' },
+  { name: "[gem r5 #1] (<T>() => require('../ui/x'))<string>", code: "export const f = (<T>() => require('../ui/x'))<string>;\n" },
+  { name: '[gem r5 #1] (<T>() => window)<string>', code: 'export const w = (<T>() => window)<string>;\n' },
+  { name: '[gem r5 #1] Math.random<number>', code: 'export const r = Math.random<number>;\n' },
+  { name: '[gem r5 #1] (Math<number>).random()', code: 'export const r = (Math<number>).random();\n' },
+  { name: '[gem r5 #1] const D = Date<never>; new D()', code: 'const D = Date<never>;\nexport const d = new D();\n' },
+  { name: '[gem r5 #1] (Date<never>)()', code: 'export const d = (Date<never>)();\n' },
+  { name: '[gem r5 #1] (globalThis<never>).Date.now()', code: 'export const t = (globalThis<never>).Date.now();\n' },
+  { name: '[gem r5 #1] (setTimeout<never>)(...)', code: 'export const id = (setTimeout<never>)(() => {}, 1);\n' },
+];
+
+const ROUND5_INSTANTIATION_MUST_PASS: readonly Case[] = [
+  // Type arguments (and implements / interface extends) stay type positions
+  { name: '[gem r5 #1] id<Date>', code: 'const id = <T>(x: T) => x;\nexport const idDate = id<Date>;\n' },
+  { name: '[gem r5 #1] id<typeof globalThis.Math>', code: 'const id = <T>(x: T) => x;\nexport const idMath = id<typeof globalThis.Math>;\n' },
+  { name: '[gem r5 #1] id<typeof Math.random>', code: 'const id = <T>(x: T) => x;\nexport const idRandom = id<typeof Math.random>;\n' },
+  { name: '[gem r5 #1] class B extends A<Date>', code: 'class A<T> { v?: T }\nexport class B extends A<Date> {}\n' },
+  { name: '[gem r5 #1] interface W extends Math', code: 'export interface W extends Math { readonly extra: number }\n' },
+  { name: '[gem r5 #1] interface G extends globalThis.Math', code: 'export interface G extends globalThis.Math { readonly extra: number }\n' },
+  { name: "[gem r5 #1] class R implements Pick<Math, 'PI'>", code: "export class R implements Pick<Math, 'PI'> {\n  readonly PI = 3;\n}\n" },
+];
+
+const ROUND5_TYPE_NAMES = ['location', 'window', 'performance', 'setTimeout', 'Math', 'Date'] as const;
+
+const ROUND5_TYPE_ONLY_MUST_PASS: readonly Case[] = [
+  // Gemini r5 #2: a local type-only declaration as default export / import-equals target is erased
+  ...ROUND5_TYPE_NAMES.flatMap(name => [
+    { name: `[gem r5 #2] interface ${name}; export default ${name}`, code: `interface ${name} { readonly row: number; readonly col: number }\nexport default ${name};\n` },
+    { name: `[gem r5 #2] type ${name}; export default ${name}`, code: `type ${name} = { readonly row: number };\nexport default ${name};\n` },
+    { name: `[gem r5 #2] uninstantiated namespace ${name}; export default ${name}`, code: `namespace ${name} { export interface Point { readonly x: number } }\nexport default ${name};\n` },
+    {
+      name: `[gem r5 #2] import Loc = ${name}; import Point = ${name}.inner.Point (type-only namespace)`,
+      code: `namespace ${name} {\n  export namespace inner {\n    export interface Point { readonly x: number; readonly y: number }\n  }\n}\nimport Loc = ${name};\nimport Point = ${name}.inner.Point;\nexport type Combined = Loc.inner.Point & Point;\n`,
+    },
+  ]),
+];
+
+const ROUND5_TYPE_ONLY_MUST_BLOCK: readonly Case[] = [
+  // export default of a name with a runtime meaning (or none) still reads the global
+  { name: '[gem r5 #2] import type { location }; export default location', code: "import type { location } from './r4-types';\nexport default location;\n" },
+  { name: '[gem r5 #2] import type { Math }; export default Math', code: "import type { Math } from './r4-types';\nexport default Math;\n" },
+  { name: '[gem r5 #2] declare const location; export default location', code: 'declare const location: { readonly v: number };\nexport default location;\n' },
+  { name: '[gem r5 #2] interface location + declare const location; export default location', code: 'interface location { readonly v: number }\ndeclare const location: location;\nexport default location;\n' },
+  { name: '[gem r5 #2] export default window (undeclared)', code: 'export default window;\n' },
+  { name: '[gem r5 #2] export default Math (lib global)', code: 'export default Math;\n' },
+  // import-equals that reads a runtime value
+  { name: '[gem r5 #2] import M = globalThis.Math (unused)', code: 'import M = globalThis.Math;\nexport type T = typeof M;\n' },
+  { name: '[gem r5 #2] import R = Math.random (unused)', code: 'import R = Math.random;\nexport type T = typeof R;\n' },
+  { name: '[gem r5 #2] import W = window (unused)', code: 'import W = window;\nexport type T = typeof W;\n' },
+  { name: '[gem r5 #2] namespace Math { declare function random }; import r = Math.random', code: 'namespace Math { export declare function random(): number }\nimport r = Math.random;\nexport const x = r();\n' },
+  // A type-only namespace alias is only erased while the alias itself is never used as a value
+  { name: '[r5] type-only namespace location; export import Loc = location', code: 'namespace location { export interface Point { readonly x: number } }\nexport import Loc = location;\n' },
+  { name: '[r5] type-only namespace location; import Loc = location; export const v = Loc', code: 'namespace location { export interface Point { readonly x: number } }\nimport Loc = location;\nexport const v = Loc;\n' },
+  { name: '[r5] type-only namespace location; import Loc = location; export { Loc }', code: 'namespace location { export interface Point { readonly x: number } }\nimport Loc = location;\nexport { Loc };\n' },
+  { name: '[r5] type-only namespace location; import Loc = location; export default Loc', code: 'namespace location { export interface Point { readonly x: number } }\nimport Loc = location;\nexport default Loc;\n' },
+];
+
 describe('core guard fixtures', () => {
   it('treats the virtual repo context (core files + DOM-using src/ui files) as clean', () => {
     expect(findCoreViolations(CONTEXT)).toEqual([]);
@@ -770,6 +842,18 @@ describe('core guard fixtures', () => {
       const [message, ...rest] = check("import './.\\t./ui/pacing.ts';\n");
       expect(rest).toEqual([]);
       expect(message).toMatch(/^src\/core\/fixture\.ts:1: forbidden import "\.\/\.\\t\.\/ui\/pacing\.ts" — .*control character/);
+    });
+  });
+
+  describe('round-5 review: must be blocked', () => {
+    it.each([...ROUND5_INSTANTIATION_MUST_BLOCK, ...ROUND5_TYPE_ONLY_MUST_BLOCK])('$name', ({ code }) => {
+      expect(checkWithTypes(code), `expected a violation for:\n${code}`).not.toEqual([]);
+    });
+  });
+
+  describe('round-5 review: must pass', () => {
+    it.each([...ROUND5_INSTANTIATION_MUST_PASS, ...ROUND5_TYPE_ONLY_MUST_PASS])('$name', ({ code }) => {
+      expect(checkWithTypes(code), `expected no violation for:\n${code}`).toEqual([]);
     });
   });
 
