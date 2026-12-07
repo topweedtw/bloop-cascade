@@ -1,9 +1,19 @@
+/* Bundled Traditional Chinese subset (Noto Sans TC, SIL OFL 1.1) so CJK labels render identically across machines. */
+@font-face {
+  font-family: 'Bloop Sans TC';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url('./assets/noto-sans-tc-subset.woff2') format('woff2');
+  unicode-range: U+00D7, U+3000, U+4E00, U+4E0B, U+4E2D, U+4E86, U+4F5C, U+505C, U+5099, U+518D, U+5206, U+5229, U+52A0, U+52DD, U+5317, U+53F3, U+5411, U+5575, U+55AE, U+55CE, U+56DE, U+573E, U+5783, U+5927, U+597D, U+59CB, U+5BB6, U+5C0D, U+5C0F, U+5DE6, U+5E73, U+5F0F, U+6230, U+6232, U+624B, U+63A5, U+64C7, U+64CD, U+6557, U+6578, U+65B0, U+65CB, U+6642, U+66AB, U+6700, U+672C, U+675F, U+68CB, U+6A21, U+6B21, U+6E96, U+7121, U+73A9, U+76E1, U+76E4, U+76F4, U+7D44, U+7D50, U+7E7C, U+7E8C, U+8166, U+8207, U+843D, U+89BD, U+8A0A, U+8CC7, U+8F49, U+8FD4, U+9006, U+901F, U+9023, U+904A, U+9078, U+91CD, U+91DD, U+9396, U+958B, U+96FB, U+9806, U+9810, U+9AD8, U+FF08-FF09, U+FF1A, U+FF1F;
+}
+
 /* Retro jewel-drop look: dark page, procedural stone-wall frame (--stone, set at start-up by ui/stone-wall.ts),
-   black chamfered panels and pixel type (Press Start 2P, SIL OFL 1.1; Chinese falls back to system fonts). */
+   black chamfered panels and pixel type (Press Start 2P & Noto Sans TC subset, SIL OFL 1.1). */
 :root {
   color-scheme: dark;
-  --font-pixel: 'Press Start 2P', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'Heiti TC', system-ui, sans-serif;
-  --font-zh: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'Heiti TC', system-ui, sans-serif;
+  --font-pixel: 'Press Start 2P', 'Bloop Sans TC', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'Heiti TC', system-ui, sans-serif;
+  --font-zh: 'Bloop Sans TC', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'Heiti TC', system-ui, sans-serif;
   --yellow: #ffd84a;
   --gold: #c8944a;
   --gold-hi: #f0c878;
@@ -103,7 +113,8 @@ canvas#board { touch-action: none; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: none; }
 
 .controls { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-.controls button { min-height: 64px; font-size: 1.35rem; touch-action: none; }
+.controls button { min-height: 64px; display: grid; place-items: center; touch-action: none; }
+.controls .ctrl-icon { width: 1.35rem; height: 1.35rem; display: block; fill: currentColor; filter: drop-shadow(2px 2px 0 #000); }
 
 /* ---- overlays ---- */
 .overlay { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; text-align: center; padding: 16px; background: rgba(0, 0, 0, .88); color: #f1d9a0; font-family: var(--font-zh); box-shadow: inset 0 0 0 2px var(--gold); }

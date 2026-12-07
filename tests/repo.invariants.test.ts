@@ -9,6 +9,12 @@ const productFiles = {
   ...import.meta.glob<string>('../src/**/*.{ts,tsx,mts,cts,css}', { query: '?raw', import: 'default', eager: true }),
   ...import.meta.glob<string>('../index.html', { query: '?raw', import: 'default', eager: true }),
 };
+const uiTextFiles = {
+  ...import.meta.glob<string>('../src/main.ts', { query: '?raw', import: 'default', eager: true }),
+  ...import.meta.glob<string>('../src/ui/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
+  ...import.meta.glob<string>('../index.html', { query: '?raw', import: 'default', eager: true }),
+};
+const bundledFonts = import.meta.glob<string>('../src/assets/*.woff2', { query: '?url', import: 'default', eager: true });
 
 function stripComments(source: string): string {
   return source
@@ -79,5 +85,44 @@ describe('repository architectural and IP invariants', () => {
       }
     }
     expect(violations).toEqual([]);
+  });
+
+  it('uses single-direction mobile-first breakpoints and no duplicate standalone .side-cpu rules in src/style.css', () => {
+    const styleCss = productFiles['../src/style.css']!;
+    expect(styleCss.length).toBeGreaterThan(100);
+    const css = stripComments(styleCss);
+    const maxWidthQueries = Array.from(css.matchAll(/@media[^{]*\bmax-width\b[^{]*/gi), m => m[0].trim());
+    expect(maxWidthQueries).toEqual([]);
+    const standaloneSideCpu = Array.from(css.matchAll(/(?:^|[}\n])\s*\.side-cpu\s*\{/g));
+    expect(standaloneSideCpu.length).toBeLessThanOrEqual(1);
+  });
+
+  it('keeps control icons SVG-based and covers every UI non-ASCII glyph in the bundled font subset', () => {
+    const styleCss = productFiles['../src/style.css']!;
+    const mainCode = stripComments(productFiles['../src/main.ts']!);
+    expect(mainCode).not.toMatch(/[←→↑↓↺↻⤓]/);
+    expect(mainCode).toContain('<svg class="ctrl-icon"');
+
+    expect(Object.keys(bundledFonts)).toContain('../src/assets/noto-sans-tc-subset.woff2');
+    const faceMatch = styleCss.match(/@font-face\s*\{[^}]*font-family:\s*'Bloop Sans TC'[^}]*unicode-range:\s*([^;]+);/s);
+    expect(faceMatch, 'missing @font-face unicode-range for Bloop Sans TC').not.toBeNull();
+    const covered = new Set<number>();
+    for (const token of faceMatch![1]!.split(',')) {
+      const [startHex, endHex] = token.trim().replace(/^U\+/i, '').split('-');
+      const start = Number.parseInt(startHex!, 16);
+      const end = endHex ? Number.parseInt(endHex, 16) : start;
+      for (let cp = start; cp <= end; cp++) covered.add(cp);
+    }
+
+    const missing = new Set<string>();
+    for (const raw of Object.values(uiTextFiles)) {
+      for (const ch of stripComments(raw)) {
+        const cp = ch.codePointAt(0)!;
+        if (cp > 0x7f && !covered.has(cp)) {
+          missing.add(`${ch} (U+${cp.toString(16).toUpperCase().padStart(4, '0')})`);
+        }
+      }
+    }
+    expect(Array.from(missing).sort()).toEqual([]);
   });
 });

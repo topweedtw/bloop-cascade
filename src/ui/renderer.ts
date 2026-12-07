@@ -10,7 +10,7 @@ const STAR_COLORS = ['#ffd23a', '#ff9a1f', '#fff1a0', '#ff7a14'] as const;
 const STARS_PER_JEWEL = 6;
 const BOARD_BG = '#000000';
 const GRID_COLOR = '#2a2a2a';
-const FONT_STACK = '"Press Start 2P", ui-monospace, "Courier New", monospace';
+const FONT_STACK = '"Press Start 2P", "Bloop Sans TC", ui-monospace, "Courier New", monospace';
 
 export type { PopAnimation };
 
