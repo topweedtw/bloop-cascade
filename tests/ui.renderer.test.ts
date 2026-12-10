@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createBoard, createGame, stepResolve, type GameState } from '../src/core';
+import { clearSpriteCache } from '../src/ui/jewel-sprites';
 import { CanvasRenderer } from '../src/ui/renderer';
 
 interface DrawImageCall {
@@ -123,6 +124,7 @@ describe('CanvasRenderer', () => {
   const originalDocument = globalThis.document;
 
   afterEach(() => {
+    clearSpriteCache();
     Object.defineProperty(globalThis, 'window', { value: originalWindow, configurable: true, writable: true });
     Object.defineProperty(globalThis, 'document', { value: originalDocument, configurable: true, writable: true });
   });

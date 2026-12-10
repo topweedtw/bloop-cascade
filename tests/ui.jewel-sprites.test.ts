@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
-  GARBAGE_PALETTE, JEWEL_COLORS, JEWEL_PALETTES, SPRITE_SIZE, garbagePixels, jewelGrid, jewelPalette, jewelPixels, normalizeColor,
+  GARBAGE_PALETTE, JEWEL_COLORS, JEWEL_PALETTES, SPRITE_SIZE, clearSpriteCache, drawGarbageBrick, drawJewel,
+  garbagePixels, jewelGrid, jewelPalette, jewelPixels, normalizeColor,
 } from '../src/ui/jewel-sprites';
 
 const key = (pixels: Uint8Array): string => Array.from(pixels).join(',');
@@ -45,10 +46,15 @@ describe('jewel sprite pixel data', () => {
     expect(at(1, 0, 1)).not.toBe(0);
   });
 
-  it('wraps colour indices with modulo 5', () => {
+  it('wraps colour indices with modulo 5 and guards non-finite inputs', () => {
     expect(normalizeColor(5)).toBe(0);
     expect(normalizeColor(7)).toBe(2);
     expect(normalizeColor(-1)).toBe(4);
+    expect(normalizeColor(Number.NaN)).toBe(0);
+    expect(normalizeColor(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(normalizeColor(Number.NEGATIVE_INFINITY)).toBe(0);
+    expect(key(jewelPixels(Number.POSITIVE_INFINITY))).toBe(key(jewelPixels(0)));
+    expect(key(jewelPixels(Number.NEGATIVE_INFINITY))).toBe(key(jewelPixels(0)));
     for (const c of colors) {
       expect(key(jewelPixels(c + 5))).toBe(key(jewelPixels(c)));
       expect(key(jewelPixels(c + 10))).toBe(key(jewelPixels(c)));
@@ -107,3 +113,87 @@ describe('garbage brick pixel data', () => {
     }
   });
 });
+
+describe('sprite cache lifecycle', () => {
+  const originalDocument = globalThis.document;
+
+  afterEach(() => {
+    clearSpriteCache();
+    Object.defineProperty(globalThis, 'document', { value: originalDocument, configurable: true, writable: true });
+  });
+
+  function mockTargetCtx() {
+    const blits: { sprite: HTMLCanvasElement; alpha: number }[] = [];
+    const stack: number[] = [];
+    const ctx = {
+      globalAlpha: 1,
+      imageSmoothingEnabled: true,
+      save() { stack.push(this.globalAlpha); },
+      restore() { this.globalAlpha = stack.pop() ?? 1; },
+      drawImage(sprite: HTMLCanvasElement) { blits.push({ sprite, alpha: this.globalAlpha }); },
+    };
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, blits };
+  }
+
+  function installOffscreenFactory(getContextReturnsNull: () => boolean) {
+    let created = 0;
+    const paintedSprites: HTMLCanvasElement[] = [];
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      writable: true,
+      value: {
+        createElement: () => {
+          created++;
+          const fills: string[] = [];
+          const offCtx = {
+            fillStyle: '',
+            fillRect() { fills.push(this.fillStyle); },
+          };
+          const canvas = {
+            width: 0,
+            height: 0,
+            fills,
+            getContext: () => (getContextReturnsNull() ? null : offCtx),
+          } as unknown as HTMLCanvasElement;
+          paintedSprites.push(canvas);
+          return canvas;
+        },
+      },
+    });
+    return { get created() { return created; }, paintedSprites };
+  }
+
+  it('reuses cached sprites until clearSpriteCache resets the cache', () => {
+    const factory = installOffscreenFactory(() => false);
+    const target = mockTargetCtx();
+
+    drawJewel(target.ctx, 0, 0, 0, 16);
+    drawJewel(target.ctx, 0, 16, 0, 16);
+    expect(factory.created).toBe(1);
+    expect(target.blits[0]!.sprite).toBe(target.blits[1]!.sprite);
+
+    clearSpriteCache();
+    drawJewel(target.ctx, 0, 0, 0, 16);
+    expect(factory.created).toBe(2);
+    expect(target.blits[2]!.sprite).not.toBe(target.blits[0]!.sprite);
+  });
+
+  it('does not cache or blit blank canvases when offscreen 2D context is unavailable', () => {
+    let failContext = true;
+    const factory = installOffscreenFactory(() => failContext);
+    const target = mockTargetCtx();
+
+    drawJewel(target.ctx, 1, 0, 0, 16);
+    drawGarbageBrick(target.ctx, 2, 3, 0, 0, 16);
+    expect(target.blits).toHaveLength(0);
+
+    failContext = false;
+    drawJewel(target.ctx, 1, 0, 0, 16);
+    drawGarbageBrick(target.ctx, 2, 3, 0, 0, 16);
+    expect(factory.created).toBe(4);
+    expect(target.blits).toHaveLength(2);
+    expect((target.blits[0]!.sprite as unknown as { fills: string[] }).fills.length).toBeGreaterThan(0);
+    expect((target.blits[1]!.sprite as unknown as { fills: string[] }).fills.length).toBeGreaterThan(0);
+  });
+});
+

@@ -130,9 +130,9 @@ const JEWEL_GRIDS: readonly (readonly string[])[] = [
 
 const GLYPH_TO_SLOT: Readonly<Record<string, number>> = { '.': 0, O: 1, M: 2, L: 3, D: 4, F: 5, W: 6 };
 
-/** Wraps any integer (including negatives) to a jewel colour index 0..4. */
+/** Wraps any finite number (including negatives) to a jewel colour index 0..4; non-finite values map to 0. */
 export function normalizeColor(colorIndex: number): number {
-  const n = Math.trunc(colorIndex) || 0;
+  const n = Number.isFinite(colorIndex) ? Math.trunc(colorIndex) : 0;
   return ((n % JEWEL_COLORS) + JEWEL_COLORS) % JEWEL_COLORS;
 }
 
@@ -238,12 +238,17 @@ export interface JewelDrawOptions {
 const GHOST_ALPHA = 0.3;
 const spriteCache = new Map<string, HTMLCanvasElement>();
 
-function paint(pixels: Uint8Array, palette: readonly string[], whiten: boolean): HTMLCanvasElement {
+/** Clears cached off-screen sprite canvases (useful for tests and context recovery). */
+export function clearSpriteCache(): void {
+  spriteCache.clear();
+}
+
+function paint(pixels: Uint8Array, palette: readonly string[], whiten: boolean): HTMLCanvasElement | null {
   const canvas = document.createElement('canvas');
   canvas.width = SPRITE_SIZE;
   canvas.height = SPRITE_SIZE;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
+  if (!ctx) return null;
   for (let y = 0; y < SPRITE_SIZE; y++) {
     for (let x = 0; x < SPRITE_SIZE; x++) {
       const slot = pixels[y * SPRITE_SIZE + x]!;
@@ -255,11 +260,14 @@ function paint(pixels: Uint8Array, palette: readonly string[], whiten: boolean):
   return canvas;
 }
 
-function jewelSprite(colorIndex: number, flash: boolean): HTMLCanvasElement {
+function jewelSprite(colorIndex: number, flash: boolean): HTMLCanvasElement | null {
   const color = normalizeColor(colorIndex);
   const key = `j${color}${flash ? 'f' : ''}`;
-  let sprite = spriteCache.get(key);
-  if (!sprite) { sprite = paint(jewelPixels(color), JEWEL_PALETTES[color]!, flash); spriteCache.set(key, sprite); }
+  let sprite: HTMLCanvasElement | null | undefined = spriteCache.get(key);
+  if (!sprite) {
+    sprite = paint(jewelPixels(color), JEWEL_PALETTES[color]!, flash);
+    if (sprite) spriteCache.set(key, sprite);
+  }
   return sprite;
 }
 
@@ -273,14 +281,18 @@ function blit(ctx: CanvasRenderingContext2D, sprite: HTMLCanvasElement, x: numbe
 
 /** Draws a jewel with its top-left corner at (x, y), scaled to `size` x `size` without smoothing. */
 export function drawJewel(ctx: CanvasRenderingContext2D, colorIndex: number, x: number, y: number, size: number, opts: JewelDrawOptions = {}): void {
-  blit(ctx, jewelSprite(colorIndex, opts.flash === true), x, y, size, (opts.alpha ?? 1) * (opts.ghost ? GHOST_ALPHA : 1));
+  const sprite = jewelSprite(colorIndex, opts.flash === true);
+  if (sprite) blit(ctx, sprite, x, y, size, (opts.alpha ?? 1) * (opts.ghost ? GHOST_ALPHA : 1));
 }
 
 /** Draws the garbage brick for board cell (cellX, cellY) with its top-left corner at (x, y). */
 export function drawGarbageBrick(ctx: CanvasRenderingContext2D, cellX: number, cellY: number, x: number, y: number, size: number, opts: JewelDrawOptions = {}): void {
   const flash = opts.flash === true;
   const key = `g${cellX},${cellY}${flash ? 'f' : ''}`;
-  let sprite = spriteCache.get(key);
-  if (!sprite) { sprite = paint(garbagePixels(cellX, cellY), GARBAGE_PALETTE, flash); spriteCache.set(key, sprite); }
-  blit(ctx, sprite, x, y, size, (opts.alpha ?? 1) * (opts.ghost ? GHOST_ALPHA : 1));
+  let sprite: HTMLCanvasElement | null | undefined = spriteCache.get(key);
+  if (!sprite) {
+    sprite = paint(garbagePixels(cellX, cellY), GARBAGE_PALETTE, flash);
+    if (sprite) spriteCache.set(key, sprite);
+  }
+  if (sprite) blit(ctx, sprite, x, y, size, (opts.alpha ?? 1) * (opts.ghost ? GHOST_ALPHA : 1));
 }
