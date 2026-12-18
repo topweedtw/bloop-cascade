@@ -63,12 +63,16 @@ html[data-theme='3d'] .overlay .choices { display: grid; gap: 10px; justify-item
 html[data-theme='3d'] .overlay .choices button { min-width: 9.5em; }
 html[data-theme='3d'] .overlay button { border: 2px solid var(--ink); border-radius: 999px; padding: .7rem 1.15rem; background: linear-gradient(#ff78b1, var(--pink)); color: #fff; box-shadow: 0 3px 0 var(--ink); text-shadow: 0 1px 0 rgba(58,31,143,.6); font-weight: 900; }
 @media (min-width: 720px) {
-html[data-theme='3d'] .game-shell { width: min(820px, 100%); grid-template-columns: auto 1fr; align-items: start; column-gap: 24px; }
-html[data-theme='3d'] .topbar { grid-column: 1 / -1; }
-html[data-theme='3d'] .board-row { --bw: min(380px, calc((100dvh - 190px) / 2)); }
-html[data-theme='3d'] .boards { grid-column: 1; grid-row: 2; }
-html[data-theme='3d'] .hud { grid-column: 2; grid-row: 2; display: grid; gap: 16px; align-content: start; justify-content: start; padding-top: 8px; }
-html[data-theme='3d'] .controls { grid-column: 1; grid-row: 3; }
+/* Desktop: board left, HUD in a right column inside .boards (the HUD markup
+   lives inside .boards, so shell-level grid placement for it never applied
+   and it stacked under the board, pushing .controls out of the viewport).
+   Height budget: padding 24 + topbar ~44 + gaps 24 + board 2*bw + controls 52
+   = 2*bw + 144 <= 100dvh - 36 with the 180px reserve below. */
+html[data-theme='3d'] .game-shell { width: fit-content; max-width: 100%; }
+html[data-theme='3d'] .board-row { --bw: min(380px, calc((100dvh - 180px) / 2)); }
+html[data-theme='3d'] .boards { display: grid; grid-template-columns: auto 170px; column-gap: 20px; align-items: start; }
+html[data-theme='3d'] .side-player { grid-column: 1; grid-row: 1; }
+html[data-theme='3d'] .hud { grid-column: 2; grid-row: 1; display: grid; gap: 16px; align-content: start; justify-content: start; padding-top: 8px; }
  
 }
 html[data-theme='3d'] .chain-pop { position: absolute; left: 50%; top: 38%; transform: translate(-50%, 0); pointer-events: none; z-index: 3; opacity: 0; white-space: nowrap; font: 900 clamp(18px, calc(var(--bw) * 0.1), 40px) system-ui, sans-serif; color: #fff8b5; -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink), 0 0 14px #fff; }
@@ -102,7 +106,7 @@ html[data-theme='3d'] .game-shell[data-mode="battle"] .side-cpu .board-row { --b
 html[data-theme='3d'] .game-shell[data-mode="battle"] .controls button { min-height: 48px; }
 @media (min-width: 720px) {
 html[data-theme='3d'] .game-shell[data-mode="battle"] { width: min(980px, 100%); grid-template-columns: 1fr; --pbw: min(360px, calc((100dvh - 190px) / 2), calc((100vw - 80px) / 2.35)); --cbw: calc(var(--pbw) * .8); }
-html[data-theme='3d'] .game-shell[data-mode="battle"] .boards { flex-direction: row; justify-content: center; align-items: flex-start; gap: 28px; }
+html[data-theme='3d'] .game-shell[data-mode="battle"] .boards { display: flex; flex-direction: row; justify-content: center; align-items: flex-start; gap: 28px; }
 html[data-theme='3d'] .game-shell[data-mode="battle"] .side-player { order: 1; }
 html[data-theme='3d'] .game-shell[data-mode="battle"] .side-cpu { order: 2; }
 html[data-theme='3d'] .game-shell[data-mode="battle"] .controls { grid-column: 1; grid-row: 3; justify-self: center; width: min(520px, 100%); }
