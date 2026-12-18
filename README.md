@@ -8,7 +8,17 @@
 
 Vite + TypeScript。玩家畫面用 three.js（3D），電腦對戰與備援用 2D canvas。單元測試用 vitest。
 
+## 開發線
+
+- `main`：寶石外觀線。
+- `line/3d`：原本 3D 外觀線（外觀與正式站 https://bubble.zwlegend.com/ 的原本版本相同），從 `main` 出發，保留之後所有程式修正，只把畫面外觀還原。
+
+共用修正（`src/core/`、輸入、HUD 狀態、WebGL 備援等）可在兩條線之間互相合併。外觀相關檔案（`src/style.css`、`src/ui/renderer.ts`、`src/main.ts` 的版面與控制鍵）兩線各自維護，合併時請留意衝突。
+
 ## 字型授權
+
+本線（`line/3d`）畫面使用 system-ui，不載入 Press Start 2P；`main` 線使用。下列授權說明適用於 `main` 線。
+
 
 像素字型使用 Press Start 2P（`@fontsource/press-start-2p`），授權為 SIL Open Font License 1.1，可商用，build 時以 base64 內嵌進單一 `index.html`。
 

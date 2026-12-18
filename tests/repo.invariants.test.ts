@@ -97,11 +97,13 @@ describe('repository architectural and IP invariants', () => {
     expect(standaloneSideCpu.length).toBeLessThanOrEqual(1);
   });
 
-  it('keeps control icons SVG-based and covers every UI non-ASCII glyph in the bundled font subset', () => {
+  // line/3d: the control buttons keep the original text arrows (← ↺ ↻ → ↓ ⤓) so the page matches the
+  // original 3D site pixel for pixel; the SVG-icon requirement of the main line does not apply here.
+  // Those arrow glyphs come from system fonts and are therefore exempt from the font-subset coverage check.
+  const isArrowSymbol = (cp: number): boolean => (cp >= 0x2190 && cp <= 0x21ff) || (cp >= 0x2900 && cp <= 0x297f);
+
+  it('covers every UI non-ASCII glyph (except control arrow symbols) in the bundled font subset', () => {
     const styleCss = productFiles['../src/style.css']!;
-    const mainCode = stripComments(productFiles['../src/main.ts']!);
-    expect(mainCode).not.toMatch(/[←→↑↓↺↻⤓]/);
-    expect(mainCode).toContain('<svg class="ctrl-icon"');
 
     expect(Object.keys(bundledFonts)).toContain('../src/assets/noto-sans-tc-subset.woff2');
     const faceMatch = styleCss.match(/@font-face\s*\{[^}]*font-family:\s*'Bloop Sans TC'[^}]*unicode-range:\s*([^;]+);/s);
@@ -118,7 +120,7 @@ describe('repository architectural and IP invariants', () => {
     for (const raw of Object.values(uiTextFiles)) {
       for (const ch of stripComments(raw)) {
         const cp = ch.codePointAt(0)!;
-        if (cp > 0x7f && !covered.has(cp)) {
+        if (cp > 0x7f && !isArrowSymbol(cp) && !covered.has(cp)) {
           missing.add(`${ch} (U+${cp.toString(16).toUpperCase().padStart(4, '0')})`);
         }
       }

@@ -1,4 +1,3 @@
-import '@fontsource/press-start-2p/latin-400.css';
 import './style.css';
 import {
   createBattle, hardDrop, isGrounded, lockTick, moveLeft, moveRight, rotateCCW, rotateCW, setSide, softDrop, stepBattleResolve, tick,
@@ -9,7 +8,6 @@ import { CanvasRenderer, replaceCanvas } from './ui/renderer';
 import { POP_DURATION_MS, type BoardRenderer, type PopAnimation } from './ui/renderer-types';
 import { ThreeRenderer, isWebGLAvailable } from './ui/three-renderer';
 import { loadHighScore, saveHighScore } from './ui/storage';
-import { applyStoneWall } from './ui/stone-wall';
 import { gravityInterval, randomSeed } from './ui/pacing';
 import { garbageLabel, newCpuDriver, resultScores, resultTitle, stepCpu, type CpuDriver, type Mode } from './ui/cpu-driver';
 import { createHudSnapshot, diffSideHud, shouldSaveHighScore, type SideHudSnapshot } from './ui/hud-state';
@@ -17,20 +15,8 @@ import { createHudSnapshot, diffSideHud, shouldSaveHighScore, type SideHudSnapsh
 const LOCK_TICK_MS = 33;
 const CPU_STEP_MS = 120;
 
-applyStoneWall();
-
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('Application root is missing.');
-
-const controlIcon = (body: string): string => `<svg class="ctrl-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${body}</svg>`;
-const CONTROL_ICONS = {
-  left: controlIcon('<path d="M2 8L8 2.5V6H14V10H8V13.5Z"/>'),
-  ccw: controlIcon('<path fill="none" stroke="currentColor" stroke-width="2.2" d="M4.5 11.5A4.5 4.5 0 1 0 8 4"/><path d="M3.5 4L8 1.2V6.8Z"/>'),
-  cw: controlIcon('<path fill="none" stroke="currentColor" stroke-width="2.2" d="M11.5 11.5A4.5 4.5 0 1 1 8 4"/><path d="M12.5 4L8 1.2V6.8Z"/>'),
-  right: controlIcon('<path d="M14 8L8 2.5V6H2V10H8V13.5Z"/>'),
-  soft: controlIcon('<path d="M8 14L2.5 8H6V2H10V8H13.5Z"/>'),
-  drop: controlIcon('<path d="M8 11.5L3 6.5H6V2H10V6.5H13ZM2 12.5H14V14.5H2Z"/>'),
-} as const;
 
 const sideMarkup = (side: Side, name: string, boardId: string, nextId: string): string => `
       <section class="side side-${side}" aria-label="${name}">
@@ -46,16 +32,14 @@ app.innerHTML = `
     <div class="game-shell" data-mode="endless">
       <header class="topbar"><h1>Bloop Cascade <span lang="zh-Hant">啵啵連鎖</span></h1><div class="actions"><button id="pause" type="button">暫停</button><button id="restart" type="button">重新開始</button></div></header>
       <div class="boards">${sideMarkup('cpu', '電腦', 'cpu-board', 'cpu-next-panel')}${sideMarkup('player', '玩家', 'board', 'next-panel')}
-        <section class="hud" aria-label="分數資訊">
-          <div class="hud-score"><span class="hud-label"><b>SCORE</b><i>分數</i></span><strong id="score">0</strong></div>
-          <div class="hud-high"><span class="hud-label"><b>HI-SCORE</b><i>最高分</i></span><strong id="high-score">0</strong></div>
-          <div class="hud-chain"><span class="hud-label"><b>CHAIN</b><i>連鎖</i></span><strong id="chain">0 / 0</strong></div>
-        </section>
         <div class="overlay" id="mode-overlay"><div><h2>準備好了嗎？</h2><p>選擇模式</p><div class="choices"><button type="button" data-mode="endless">無盡模式</button><button type="button" data-mode="battle">對戰電腦</button></div></div></div>
         <div class="overlay" id="pause-overlay" hidden><div><h2>暫停中</h2><div class="choices"><button type="button" data-resume>繼續</button><button type="button" data-menu>返回選單</button></div></div></div>
         <div class="overlay" id="gameover-overlay" hidden><div><h2 id="result-title">遊戲結束</h2><p id="final-score"></p><div class="choices"><button type="button" data-again>再玩一次</button><button type="button" data-menu>返回選單</button></div></div></div>
       </div>
-      <nav class="controls" aria-label="遊戲操作"><button type="button" data-action="left" aria-label="向左">${CONTROL_ICONS.left}</button><button type="button" data-action="ccw" aria-label="逆時針旋轉">${CONTROL_ICONS.ccw}</button><button type="button" data-action="cw" aria-label="順時針旋轉">${CONTROL_ICONS.cw}</button><button type="button" data-action="right" aria-label="向右">${CONTROL_ICONS.right}</button><button type="button" data-action="soft" aria-label="加速落下">${CONTROL_ICONS.soft}</button><button type="button" data-action="drop" aria-label="直接落下">${CONTROL_ICONS.drop}</button></nav>
+      <section class="hud" aria-label="分數資訊">
+        <div>分數<strong id="score">0</strong></div><div>最高分<strong id="high-score">0</strong></div><div>連鎖<strong id="chain">0 / 0</strong></div>
+      </section>
+      <nav class="controls" aria-label="遊戲操作"><button type="button" data-action="left" aria-label="向左">←</button><button type="button" data-action="ccw" aria-label="逆時針旋轉">↺</button><button type="button" data-action="cw" aria-label="順時針旋轉">↻</button><button type="button" data-action="right" aria-label="向右">→</button><button type="button" data-action="soft" aria-label="加速落下">↓</button><button type="button" data-action="drop" aria-label="直接落下">⤓</button></nav>
     </div>
   </section>`;
 
@@ -78,7 +62,7 @@ const resultHeading = requireElement<HTMLElement>('#result-title');
 const finalScore = requireElement<HTMLElement>('#final-score');
 
 function createRenderer(): BoardRenderer {
-  if (new URLSearchParams(location.search).get('renderer') === '3d' && isWebGLAvailable()) {
+  if (isWebGLAvailable()) {
     try {
       const webgl = new ThreeRenderer(board);
       document.documentElement.dataset.renderer = 'webgl';
