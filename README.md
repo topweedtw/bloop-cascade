@@ -23,6 +23,12 @@ npm run build
 
 `npm run build` 會產出 `dist/`（已列入 .gitignore）。除錯可用網址參數 `?seed=<n>` 固定方塊序列。
 
+## 外觀主題
+
+預設是 3D 外觀（three.js，玩家畫面；CPU 與 WebGL 不可用時用 2D blob 備援）。
+加上 `?renderer=jewel` 切換寶石外觀（2D canvas 像素風）。兩個主題共用同一份
+遊戲核心與輸入層；視覺基準圖分主題放在 `qa/baselines/3d/` 與 `qa/baselines/jewel/`。
+
 ## 部署
 
 Cloudflare Pages 專案名稱為 `puyo`。先通過 `npm test` 與 `npm run build`，再在環境變數中設定 `CLOUDFLARE_ACCOUNT_ID` 與 `CLOUDFLARE_API_TOKEN`（不要寫進倉庫），然後：

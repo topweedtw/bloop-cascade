@@ -1,5 +1,13 @@
 # Visual baselines
 
+Baselines are split by appearance theme: `3d/` (default theme) and `jewel/`
+(`?renderer=jewel`). `npm run test:visual` compares both; update with
+`npm run visual:update-baselines`. The pre-consolidation PNGs at this level
+belong to the jewel theme and the line/3d PNGs to the 3D theme; they must be
+moved into the theme folders (binary files, done by the maintainer) and
+regenerated once after consolidation because control icons are now SVG in
+both themes.
+
 Reference screenshots for `npm run test:visual`. (繁體中文摘要：視覺比對的基準圖，由本機 Chrome 156 在 Linux headless 產生；更新前請先看規則檔。)
 
 ## What these are
