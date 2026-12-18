@@ -1,8 +1,10 @@
 name: Line Previews
 
-# Preview aliases only. On push to `main` or `line/3d`, deploy that branch's
-# build to a Cloudflare Pages *preview* branch alias of project `puyo`:
+# Preview aliases only. On push to `main`, `line/2d` or `line/3d`, deploy
+# that branch's build to a Cloudflare Pages *preview* branch alias of
+# project `puyo`:
 #   main    -> preview-main  (https://preview-main.puyo-9zw.pages.dev)
+#   line/2d -> line-2d       (https://line-2d.puyo-9zw.pages.dev)
 #   line/3d -> line-3d       (https://line-3d.puyo-9zw.pages.dev)
 # This workflow never deploys the Pages production branch and never touches
 # the production site (https://bubble.zwlegend.com/). Pages branch names
@@ -11,9 +13,15 @@ name: Line Previews
 # Two jobs. `build` runs the repo code (npm ci, tests, vite build) with no
 # Cloudflare credential. `deploy` has the credential but has no checkout and
 # runs nothing from the repo tree; it only receives the built `dist` artifact.
+#
+# The build job doubles as CI for these branches via build.yml, so ci.yml
+# deliberately does not trigger on push to main, line/2d or line/3d.
+#
+# Missing Cloudflare credentials fail the deploy job (red). A skipped
+# deploy must never look like a successful one.
 on:
   push:
-    branches: [main, line/3d]
+    branches: [main, line/2d, line/3d]
 
 permissions:
   contents: read
@@ -24,33 +32,19 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install and build
-        run: |
-          npm ci
-          npm test
-          npm run build
-          test -f dist/index.html
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: line-preview-dist
-          path: dist
-          if-no-files-found: error
+    name: CI (test + build)
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      artifact-name: line-preview-dist
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     # This job has no repository checkout and runs no project install, test or
     # build. Nothing from the repo tree (package.json, lockfile, node_modules,
     # scripts) can run here.
@@ -66,11 +60,14 @@ jobs:
             main)
               PREVIEW_BRANCH=preview-main
               ;;
+            line/2d)
+              PREVIEW_BRANCH=line-2d
+              ;;
             line/3d)
               PREVIEW_BRANCH=line-3d
               ;;
             *)
-              echo "Refusing to deploy: git branch '$REF_NAME' is not in the allowlist (main, line/3d)."
+              echo "Refusing to deploy: git branch '$REF_NAME' is not in the allowlist (main, line/2d, line/3d)."
               exit 1
               ;;
           esac
@@ -84,8 +81,7 @@ jobs:
           esac
           echo "preview_branch=$PREVIEW_BRANCH" >> "$GITHUB_OUTPUT"
 
-      - name: Check whether preview credentials are configured
-        id: creds
+      - name: Require preview credentials
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT_ID_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -93,63 +89,35 @@ jobs:
         run: |
           set +x
           if [ -z "$CF_API_TOKEN" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "CLOUDFLARE_API_TOKEN is not set on this repository."
-              echo "Skipping the line preview deploy. This job will not use any other credential, including production deploy credentials."
-            } | tee /tmp/preview-skip.txt
-            {
-              echo "## Line preview deploy skipped"
-              echo
-              cat /tmp/preview-skip.txt
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            echo "::error::CLOUDFLARE_API_TOKEN is not set on this repository. Line preview deploy cannot run; failing instead of silently skipping."
+            exit 1
           fi
-          if [ -n "$CF_ACCOUNT_ID_VAR" ]; then
-            echo "account_source=var" >> "$GITHUB_OUTPUT"
-          elif [ -n "$CF_ACCOUNT_ID_SECRET" ]; then
-            echo "account_source=secret" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "CLOUDFLARE_ACCOUNT_ID is not set as a variable or secret on this repository."
-              echo "Skipping the line preview deploy. This job will not use any other credential."
-            } | tee /tmp/preview-skip.txt
-            {
-              echo "## Line preview deploy skipped"
-              echo
-              cat /tmp/preview-skip.txt
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+          if [ -z "$CF_ACCOUNT_ID_VAR" ] && [ -z "$CF_ACCOUNT_ID_SECRET" ]; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID is not set as a variable or secret on this repository. Line preview deploy cannot run; failing instead of silently skipping."
+            exit 1
           fi
-          echo "configured=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v4
-        if: steps.creds.outputs.configured == 'true'
         with:
           name: line-preview-dist
           path: dist
 
       - name: Check built artifact
-        if: steps.creds.outputs.configured == 'true'
         run: test -f dist/index.html
 
       # Node is only needed to install the pinned wrangler. No lockfile cache,
       # no project install. This step has no Cloudflare credential in its env.
       - uses: actions/setup-node@v4
-        if: steps.creds.outputs.configured == 'true'
         with:
           node-version: 22
 
       - name: Install pinned wrangler
-        if: steps.creds.outputs.configured == 'true'
         run: |
           set -euo pipefail
           npm install --ignore-scripts --no-fund --no-audit --prefix /tmp/wrangler-pin wrangler@3.114.17
           /tmp/wrangler-pin/node_modules/.bin/wrangler --version
 
       - name: Deploy Cloudflare Pages preview alias
-        if: steps.creds.outputs.configured == 'true'
         id: deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -160,9 +128,9 @@ jobs:
           set -euo pipefail
           # Re-check right before deploy: allowlist, then denylist.
           case "$PREVIEW_BRANCH" in
-            preview-main|line-3d) ;;
+            preview-main|line-2d|line-3d) ;;
             *)
-              echo "Refusing to deploy: Pages branch '$PREVIEW_BRANCH' is not preview-main or line-3d."
+              echo "Refusing to deploy: Pages branch '$PREVIEW_BRANCH' is not preview-main, line-2d or line-3d."
               exit 1
               ;;
           esac
@@ -186,7 +154,7 @@ jobs:
           echo "url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: Write deploy summary
-        if: steps.creds.outputs.configured == 'true' && steps.deploy.outputs.url != ''
+        if: steps.deploy.outputs.url != ''
         env:
           REF_NAME: ${{ github.ref_name }}
           PREVIEW_BRANCH: ${{ steps.branch.outputs.preview_branch }}

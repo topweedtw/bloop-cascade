@@ -1,0 +1,134 @@
+name: Agent Gate
+
+# Fail-closed gate for the agent workflow (see docs/agent-workflow.md).
+# This check is green only when ALL of these hold for the PR's current
+# head commit:
+#   1. The PR is not a draft.
+#   2. Labels `test:pass` and `review:pass` are both present.
+#   3. The latest `agent-gate: test-pass <sha>` and
+#      `agent-gate: review-pass <sha>` marker comments (posted by the
+#      repository owner account, which the orchestrator acts as) record
+#      exactly the current head SHA. This prevents "verified the old
+#      commit, merged the new one".
+#   4. The PR does not touch red-line paths (.github/workflows/**,
+#      .github/actions/**,
+#      deployment config). Those PRs wait for Tan; he merges them with
+#      an admin bypass, auto-merge must not be enabled for them.
+#
+# On `synchronize` (new commit pushed) the pass labels are removed first,
+# so verification always restarts for the new head.
+#
+# Label events retrigger this workflow, so adding the second pass label
+# is enough to turn the gate green without pushing a new commit.
+#
+# pull_request_target (not pull_request) so the gate also runs with a
+# write-capable token for fork PRs and label cleanup always works. This
+# workflow runs in the base-repo context with secrets available, so it
+# must NEVER check out or execute PR head code: no actions/checkout of
+# the head ref, ever. It only calls the GitHub API via gh.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]
+
+permissions: {}
+
+concurrency:
+  group: agent-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: agent-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # pull-requests: write alone covers everything here: reading PR
+    # files/labels/comments and deleting pass labels via the issues
+    # labels endpoint. No contents access needed (no checkout).
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Evaluate gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ACTION: ${{ github.event.action }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          set -uo pipefail
+          fail() { echo "::error::agent-gate: $1"; exit 1; }
+
+          # New commit: clear previous pass labels before evaluating, so a
+          # stale pass can never carry over to a new head.
+          if [ "$ACTION" = "synchronize" ]; then
+            for label in "test:pass" "review:pass"; do
+              encoded="$(printf '%s' "$label" | sed 's/:/%3A/')"
+              gh api --method DELETE \
+                "repos/${REPO}/issues/${PR_NUMBER}/labels/${encoded}" \
+                >/dev/null 2>&1 || true
+            done
+            fail "new commit pushed; test:pass and review:pass cleared, re-verification required for ${HEAD_SHA}"
+          fi
+
+          [ "$IS_DRAFT" = "true" ] && fail "PR is a draft"
+
+          # The files API caps at 3000 entries; beyond that the red-line
+          # scan below could miss paths, so fail closed.
+          CHANGED_FILES="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.changed_files')" \
+            || fail "could not read PR metadata"
+          # Fail closed on anything that is not a plain non-negative
+          # integer (empty, null, error text): `[ ... -ge 3000 ]` on a
+          # non-number errors out and, without set -e, would fall
+          # through to the red-line scan as if the count were small.
+          case "$CHANGED_FILES" in
+            ''|*[!0-9]*)
+              fail "changed_files '${CHANGED_FILES}' is not a number; cannot verify PR size, Tan reviews manually"
+              ;;
+          esac
+          if [ "$CHANGED_FILES" -ge 3000 ]; then
+            fail "PR changes ${CHANGED_FILES} files (>= 3000); too large to scan reliably, Tan reviews manually"
+          fi
+
+          # Red-line paths: never auto-merge. Check both filename and
+          # previous_filename so renaming a workflow/action/deploy file
+          # out of (or into) a red-line path is still caught.
+          CHANGED="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}/files" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)')" \
+            || fail "could not list changed files"
+          if printf '%s\n' "$CHANGED" | grep -Eq '^\.github/(workflows|actions)/|(^|/)wrangler\.(toml|jsonc?)$'; then
+            fail "PR touches red-line paths (.github/workflows/, .github/actions/ or deployment config); Tan merges this manually"
+          fi
+
+          # Current labels, read live (event payload can be stale).
+          LABELS="$(gh api "repos/${REPO}/issues/${PR_NUMBER}/labels" --paginate --jq '.[].name')" \
+            || fail "could not read labels"
+          printf '%s\n' "$LABELS" | grep -qx 'test:pass' \
+            || fail "missing label test:pass"
+          printf '%s\n' "$LABELS" | grep -qx 'review:pass' \
+            || fail "missing label review:pass"
+
+          # Marker comments must record the current head SHA. Only markers
+          # from the owner account count (the orchestrator acts as the
+          # owner; see docs/agent-workflow.md for this limitation).
+          COMMENTS="$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate \
+            --jq ".[] | select(.user.login == \"${OWNER}\") | .body")" \
+            || fail "could not read comments"
+          # Marker must be a whole line by itself (anchored at line
+          # start, lowercase SHA), so quoting a marker inside other
+          # text does not count.
+          latest_marker() {
+            printf '%s\n' "$COMMENTS" \
+              | grep -E "^agent-gate: $1 [0-9a-f]{40}$" \
+              | tail -n 1 \
+              | awk '{print $3}'
+          }
+          TEST_SHA="$(latest_marker 'test-pass')"
+          REVIEW_SHA="$(latest_marker 'review-pass')"
+          [ "$TEST_SHA" = "$HEAD_SHA" ] \
+            || fail "test-pass marker SHA '${TEST_SHA:-none}' != head ${HEAD_SHA}"
+          [ "$REVIEW_SHA" = "$HEAD_SHA" ] \
+            || fail "review-pass marker SHA '${REVIEW_SHA:-none}' != head ${HEAD_SHA}"
+
+          echo "agent-gate: test and review verified for ${HEAD_SHA}"
