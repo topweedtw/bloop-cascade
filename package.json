@@ -12,8 +12,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "visual:capture": "node scripts/visual.mjs capture",
-    "test:visual": "npm run build && node scripts/visual.mjs compare",
-    "visual:update-baselines": "npm run build && node scripts/visual.mjs capture --out qa/baselines"
+    "test:visual": "npm run build && node scripts/visual.mjs compare --theme 3d && node scripts/visual.mjs compare --theme jewel",
+    "visual:update-baselines": "npm run build && node scripts/visual.mjs capture --theme 3d --out qa/baselines/3d && node scripts/visual.mjs capture --theme jewel --out qa/baselines/jewel"
   },
   "devDependencies": {
     "pixelmatch": "^7.2.0",

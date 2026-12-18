@@ -97,6 +97,8 @@ describe('repository architectural and IP invariants', () => {
     expect(standaloneSideCpu.length).toBeLessThanOrEqual(1);
   });
 
+  // Consolidated themes: control icons stay SVG-based in both the 3D (default) and jewel themes,
+  // so the line/3d text-arrow exemption is no longer needed; font coverage stays strict.
   it('keeps control icons SVG-based and covers every UI non-ASCII glyph in the bundled font subset', () => {
     const styleCss = productFiles['../src/style.css']!;
     const mainCode = stripComments(productFiles['../src/main.ts']!);

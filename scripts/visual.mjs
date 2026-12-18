@@ -4,8 +4,8 @@
  * Usage (run `npm run build` first; capture serves dist/ with vite preview):
  *   node scripts/visual.mjs capture [--out <dir>]
  *       Screenshot every scene into <dir> (default qa/visual-diff/actual) and write metrics.json.
- *   node scripts/visual.mjs compare [--actual <dir>] [--baseline <dir>] [--diff <dir>] [--max-diff-ratio <n>]
- *       Defaults: baseline qa/baselines, diff qa/visual-diff, max-diff-ratio 0.
+ *   node scripts/visual.mjs compare [--theme 3d|jewel] [--actual <dir>] [--baseline <dir>] [--diff <dir>] [--max-diff-ratio <n>]
+ *       Defaults: theme 3d, baseline qa/baselines/<theme>, diff qa/visual-diff, max-diff-ratio 0.
  *       Without --actual, captures to <diff>/actual first. With --actual, compares that folder
  *       as is (no Chrome, no dist needed). Writes <name>.diff.png, <name>.compare.png
  *       (baseline | actual | diff, 8px magenta gaps), report.json and report.md into <diff>.
@@ -24,10 +24,15 @@
  * outside the viewport, or buttons shorter than 44px.
  *
  * Determinism (the app code is untouched):
- *   - URL is always /?seed=20261129, so the piece sequence is fixed.
+ *   - URL is always /?seed=20261129&renderer=<theme>, so the piece sequence is fixed.
  *   - A fake clock replaces performance.now, Date.now and requestAnimationFrame. Time only
  *     advances through window.__visual.step(ms) in 16ms frames, so animations land on the
  *     same frame every run, independent of machine speed.
+ *   - CSS animations follow real time, so right before each screenshot every animation
+ *     (pseudo-elements included) is paused via the Web Animations API at a fixed time:
+ *     infinite ones at 0, finite ones at 40% of their duration (score text visible).
+ *     Score text (.chain-pop) whose animation already finished in real time is restarted
+ *     first (inline style only, page-side), so it is always frozen at the same point.
  *   - Input goes through DOM events; each scene starts in a fresh browser context
  *     (empty localStorage); fonts are awaited; Chrome runs with fixed rendering flags.
  *
@@ -195,6 +200,41 @@ function layoutProblems(m) {
   return p;
 }
 
+// CSS animations (background glows, score text) run on the real document timeline, which the
+// fake clock does not control. The score text animation (.chain-pop.show: chain-pop-rise, or
+// chain-pop-fade under prefers-reduced-motion) lasts 0.6s of real time, so by screenshot time
+// it has usually finished and been dropped (text back at opacity 0), and only sometimes is
+// still running. To make this repeatable, every .chain-pop that has a CSS animation applied
+// (computed animation-name != none) but no live chain-pop-* animation object is restarted
+// first, by toggling its inline animation (page-side only; src/ is untouched).
+// Then every animation (pseudo-elements included) is paused at a fixed time: infinite ones
+// (background glows; animation: none under reduced motion) at their start, finite ones at
+// delay + 40% of their active duration so the score text is visible (not at its opacity-0
+// start or end). Then wait for a repaint. rAF is faked on the page, so the wait uses setTimeout.
+// Only pop-* scenes stop mid-clear. In other scenes the .show class of an earlier clear is never
+// removed, so restarting there would bring back a score text that had already disappeared.
+const freezeCssAnimations = (restartFinishedPop) => {
+  void document.body.offsetHeight; // flush style so animations from just-added classes exist
+  const POP_ANIMS = ['chain-pop-rise', 'chain-pop-fade'];
+  for (const el of restartFinishedPop ? document.querySelectorAll('.chain-pop') : []) {
+    if (getComputedStyle(el).animationName === 'none') continue;
+    const live = el.getAnimations().some((a) => POP_ANIMS.includes(a.animationName));
+    if (live) continue;
+    el.style.animation = 'none';
+    void el.offsetHeight; // apply "none" so the next change starts a new animation
+    el.style.animation = '';
+    void el.offsetHeight; // flush style so the restarted animation exists below
+  }
+  for (const a of document.getAnimations()) {
+    a.pause();
+    const t = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+    const active = t && typeof t.activeDuration === 'number' ? t.activeDuration : Infinity;
+    const delay = t && typeof t.delay === 'number' ? t.delay : 0;
+    a.currentTime = Number.isFinite(active) ? delay + active * 0.4 : 0;
+  }
+  return new Promise((r) => setTimeout(r, 50));
+};
+
 async function capture(opts) {
   const out = path.resolve(opts.out ?? 'qa/visual-diff/actual');
   const executablePath = opts.chrome ?? process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
@@ -233,13 +273,14 @@ async function capture(opts) {
           await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: t.scene === 'pop-reduced' ? 'reduce' : 'no-preference' }]);
         }
         await page.evaluateOnNewDocument(FAKE_CLOCK);
-        await page.goto(`${origin}/?seed=${SEED}`, { waitUntil: 'load' });
+        await page.goto(`${origin}/?seed=${SEED}&renderer=${opts.theme === 'jewel' ? 'jewel' : '3d'}`, { waitUntil: 'load' });
         await page.evaluate(() => document.fonts.ready);
         await page.waitForFunction(() => !!window.__visual);
         await step(page, 100);
         await SCENE_RUNNERS[t.scene](page);
         // The game loop advances only via the fake clock (rAF is replaced); this real-time wait only lets Chrome finish layout/paint and does not advance game state.
         await page.evaluate(() => new Promise((r) => setTimeout(r, 50)));
+        await page.evaluate(freezeCssAnimations, t.scene.startsWith('pop-'));
         await page.screenshot({ path: path.join(out, `${t.name}.png`), type: 'png' });
         metrics[t.name] = await page.evaluate(measureLayout);
         const problems = layoutProblems(metrics[t.name]);
@@ -279,7 +320,7 @@ function sideBySide(a, b, c) {
 
 async function compare(opts) {
   const diffDir = path.resolve(opts.diff ?? 'qa/visual-diff');
-  const baseDir = path.resolve(opts.baseline ?? 'qa/baselines');
+  const baseDir = path.resolve(opts.baseline ?? `qa/baselines/${opts.theme === 'jewel' ? 'jewel' : '3d'}`);
   const maxRatio = Number(opts['max-diff-ratio'] ?? 0);
   if (!Number.isFinite(maxRatio) || maxRatio < 0) fail(`invalid --max-diff-ratio "${opts['max-diff-ratio']}"`);
   if (!fs.existsSync(baseDir)) fail(`baseline folder not found: ${baseDir}`);
@@ -363,7 +404,8 @@ const { command, opts } = parseArgs(process.argv.slice(2));
 if (command !== 'capture' && command !== 'compare') {
   fail('usage: node scripts/visual.mjs <capture|compare> [options] (see header of scripts/visual.mjs)');
 }
-setTimeout(() => { console.error('visual: watchdog timeout'); process.exit(2); }, 300000).unref();
+// line/3d: the 3D appearance capture takes ~570s, so the watchdog is 25 min (~2.6x).
+setTimeout(() => { console.error('visual: watchdog timeout'); process.exit(2); }, 1500000).unref();
 
 try {
   const ok = command === 'capture' ? (await capture(opts)).length === 0 : await compare(opts);

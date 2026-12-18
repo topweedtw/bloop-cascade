@@ -5,7 +5,7 @@ import {
   type BattleState, type GameState, type Side,
 } from './core';
 import { bindInput } from './ui/input';
-import { CanvasRenderer, replaceCanvas } from './ui/renderer';
+import { BlobCanvasRenderer, CanvasRenderer, replaceCanvas } from './ui/renderer';
 import { POP_DURATION_MS, type BoardRenderer, type PopAnimation } from './ui/renderer-types';
 import { ThreeRenderer, isWebGLAvailable } from './ui/three-renderer';
 import { loadHighScore, saveHighScore } from './ui/storage';
@@ -17,7 +17,10 @@ import { createHudSnapshot, diffSideHud, shouldSaveHighScore, type SideHudSnapsh
 const LOCK_TICK_MS = 33;
 const CPU_STEP_MS = 120;
 
-applyStoneWall();
+// Appearance theme: 3D is the default; ?renderer=jewel selects the jewel theme.
+const theme = new URLSearchParams(location.search).get('renderer') === 'jewel' ? 'jewel' : '3d';
+document.documentElement.dataset.theme = theme;
+if (theme === 'jewel') applyStoneWall();
 
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('Application root is missing.');
@@ -78,7 +81,7 @@ const resultHeading = requireElement<HTMLElement>('#result-title');
 const finalScore = requireElement<HTMLElement>('#final-score');
 
 function createRenderer(): BoardRenderer {
-  if (new URLSearchParams(location.search).get('renderer') === '3d' && isWebGLAvailable()) {
+  if (theme === '3d' && isWebGLAvailable()) {
     try {
       const webgl = new ThreeRenderer(board);
       document.documentElement.dataset.renderer = 'webgl';
@@ -89,7 +92,7 @@ function createRenderer(): BoardRenderer {
     }
   }
   document.documentElement.dataset.renderer = 'canvas2d';
-  return new CanvasRenderer(board);
+  return theme === 'jewel' ? new CanvasRenderer(board) : new BlobCanvasRenderer(board);
 }
 
 /** Per-side view state. The CPU board always uses the 2D renderer, so only one WebGL context ever exists. */
@@ -109,7 +112,7 @@ const makeView = (side: Side, renderer: BoardRenderer, nextSelector: string): Si
 });
 const views: Record<Side, SideView> = {
   player: makeView('player', createRenderer(), '#next-panel'),
-  cpu: makeView('cpu', new CanvasRenderer(cpuBoard), '#cpu-next-panel'),
+  cpu: makeView('cpu', theme === 'jewel' ? new CanvasRenderer(cpuBoard) : new BlobCanvasRenderer(cpuBoard), '#cpu-next-panel'),
 };
 
 const seedParam = Number.parseInt(new URLSearchParams(location.search).get('seed') ?? '', 10);
