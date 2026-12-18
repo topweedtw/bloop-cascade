@@ -154,3 +154,5 @@ build job 永遠不帶 secrets、deploy job 不 checkout PR tree 這兩條
   品質靠 test／review agent 的獨立性與證據要求。
 - 視覺回歸目前 non-blocking：baselines 可能是在不同 OS 產生，
   在 Linux runner 上確認穩定後，移除 `continue-on-error` 改為正式 gate。
+
+<!-- agent loop test: 2026-12-18 -->
