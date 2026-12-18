@@ -69,7 +69,7 @@ html[data-theme='3d'] .overlay button { border: 2px solid var(--ink); border-rad
    Height budget: padding 24 + topbar ~44 + gaps 24 + board 2*bw + controls 52
    = 2*bw + 144 <= 100dvh - 36 with the 180px reserve below. */
 html[data-theme='3d'] .game-shell { width: fit-content; max-width: 100%; }
-html[data-theme='3d'] .board-row { --bw: min(380px, calc((100dvh - 180px) / 2)); }
+html[data-theme='3d'] .board-row { --bw: min(360px, calc((100dvh - 215px) / 2)); }
 html[data-theme='3d'] .boards { display: grid; grid-template-columns: auto 170px; column-gap: 20px; align-items: start; }
 html[data-theme='3d'] .side-player { grid-column: 1; grid-row: 1; }
 html[data-theme='3d'] .hud { grid-column: 2; grid-row: 1; display: grid; gap: 16px; align-content: start; justify-content: start; padding-top: 8px; }
