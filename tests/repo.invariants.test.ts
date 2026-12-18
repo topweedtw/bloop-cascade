@@ -100,7 +100,8 @@ describe('repository architectural and IP invariants', () => {
   // line/3d: the control buttons keep the original text arrows (← ↺ ↻ → ↓ ⤓) so the page matches the
   // original 3D site pixel for pixel; the SVG-icon requirement of the main line does not apply here.
   // Those arrow glyphs come from system fonts and are therefore exempt from the font-subset coverage check.
-  const isArrowSymbol = (cp: number): boolean => (cp >= 0x2190 && cp <= 0x21ff) || (cp >= 0x2900 && cp <= 0x297f);
+  const CONTROL_ARROW_SYMBOLS = new Set(['←', '→', '↓', '↺', '↻', '⤓'].map(ch => ch.codePointAt(0)!));
+  const isArrowSymbol = (cp: number): boolean => CONTROL_ARROW_SYMBOLS.has(cp);
 
   it('covers every UI non-ASCII glyph (except control arrow symbols) in the bundled font subset', () => {
     const styleCss = productFiles['../src/style.css']!;

@@ -11,7 +11,8 @@ Vite + TypeScript。玩家畫面用 three.js（3D），電腦對戰與備援用 
 ## 開發線
 
 - `main`：寶石外觀線。
-- `line/3d`：原本 3D 外觀線（外觀與正式站 https://bubble.zwlegend.com/ 的原本版本相同），從 `main` 出發，保留之後所有程式修正，只把畫面外觀還原。
+- `line/3d`：原本 3D 外觀線，外觀還原成寶石改版前的 `210bea4`（與正式站 https://bubble.zwlegend.com/ 的原本版本相同）。從 `main` 出發，保留之後的程式修正，只把畫面外觀還原。
+- `line/3d` 的外觀例外：控制鍵改回原本的文字符號（不用 #11 的 SVG 圖示）；文字使用 system-ui（打包的 Noto Sans TC 子集仍宣告但未套用）；2D 備援／CPU 盤回到原本的 blob 消除動畫。`qa/baselines` 仍是寶石外觀的基準，本線不適用 `npm run test:visual`。
 
 共用修正（`src/core/`、輸入、HUD 狀態、WebGL 備援等）可在兩條線之間互相合併。外觀相關檔案（`src/style.css`、`src/ui/renderer.ts`、`src/main.ts` 的版面與控制鍵）兩線各自維護，合併時請留意衝突。
 
