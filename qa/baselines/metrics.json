@@ -3,100 +3,100 @@
     "scrollWidth": 1440,
     "innerWidth": 1440,
     "innerHeight": 900,
-    "controlsTop": 822.125,
-    "controlsBottom": 874.125,
+    "controlsTop": 809,
+    "controlsBottom": 861,
     "controlsMinButtonHeight": 52,
-    "boardTop": 103.125,
-    "boardBottom": 788.125
+    "boardTop": 95,
+    "boardBottom": 797
   },
   "mobile-menu": {
     "scrollWidth": 390,
     "innerWidth": 390,
     "innerHeight": 844,
-    "controlsTop": 768,
-    "controlsBottom": 832,
-    "controlsMinButtonHeight": 64,
-    "boardTop": 166.890625,
-    "boardBottom": 650.890625
+    "controlsTop": 722.171875,
+    "controlsBottom": 774.171875,
+    "controlsMinButtonHeight": 52,
+    "boardTop": 125.828125,
+    "boardBottom": 656.171875
   },
   "desktop-endless": {
     "scrollWidth": 1440,
     "innerWidth": 1440,
     "innerHeight": 900,
-    "controlsTop": 822.125,
-    "controlsBottom": 874.125,
+    "controlsTop": 809,
+    "controlsBottom": 861,
     "controlsMinButtonHeight": 52,
-    "boardTop": 103.125,
-    "boardBottom": 788.125
+    "boardTop": 95,
+    "boardBottom": 797
   },
   "mobile-endless": {
     "scrollWidth": 390,
     "innerWidth": 390,
     "innerHeight": 844,
-    "controlsTop": 768,
-    "controlsBottom": 832,
-    "controlsMinButtonHeight": 64,
-    "boardTop": 166.890625,
-    "boardBottom": 650.890625
+    "controlsTop": 722.171875,
+    "controlsBottom": 774.171875,
+    "controlsMinButtonHeight": 52,
+    "boardTop": 125.828125,
+    "boardBottom": 656.171875
   },
   "desktop-battle": {
     "scrollWidth": 1440,
     "innerWidth": 1440,
     "innerHeight": 900,
-    "controlsTop": 822.125,
-    "controlsBottom": 874.125,
-    "controlsMinButtonHeight": 52,
-    "boardTop": 103.125,
-    "boardBottom": 788.125
+    "controlsTop": 829,
+    "controlsBottom": 877,
+    "controlsMinButtonHeight": 48,
+    "boardTop": 107,
+    "boardBottom": 817
   },
   "mobile-battle": {
     "scrollWidth": 390,
     "innerWidth": 390,
     "innerHeight": 844,
-    "controlsTop": 776,
-    "controlsBottom": 832,
-    "controlsMinButtonHeight": 56,
-    "boardTop": 327.4375,
-    "boardBottom": 733.875
+    "controlsTop": 769.484375,
+    "controlsBottom": 817.484375,
+    "controlsMinButtonHeight": 48,
+    "boardTop": 362.671875,
+    "boardBottom": 757.484375
   },
   "desktop-pop-default": {
     "scrollWidth": 1440,
     "innerWidth": 1440,
     "innerHeight": 900,
-    "controlsTop": 822.125,
-    "controlsBottom": 874.125,
+    "controlsTop": 809,
+    "controlsBottom": 861,
     "controlsMinButtonHeight": 52,
-    "boardTop": 103.125,
-    "boardBottom": 788.125
+    "boardTop": 95,
+    "boardBottom": 797
   },
   "mobile-pop-default": {
     "scrollWidth": 390,
     "innerWidth": 390,
     "innerHeight": 844,
-    "controlsTop": 768,
-    "controlsBottom": 832,
-    "controlsMinButtonHeight": 64,
-    "boardTop": 166.890625,
-    "boardBottom": 650.890625
+    "controlsTop": 722.171875,
+    "controlsBottom": 774.171875,
+    "controlsMinButtonHeight": 52,
+    "boardTop": 125.828125,
+    "boardBottom": 656.171875
   },
   "desktop-pop-reduced": {
     "scrollWidth": 1440,
     "innerWidth": 1440,
     "innerHeight": 900,
-    "controlsTop": 822.125,
-    "controlsBottom": 874.125,
+    "controlsTop": 809,
+    "controlsBottom": 861,
     "controlsMinButtonHeight": 52,
-    "boardTop": 103.125,
-    "boardBottom": 788.125
+    "boardTop": 95,
+    "boardBottom": 797
   },
   "mobile-pop-reduced": {
     "scrollWidth": 390,
     "innerWidth": 390,
     "innerHeight": 844,
-    "controlsTop": 768,
-    "controlsBottom": 832,
-    "controlsMinButtonHeight": 64,
-    "boardTop": 166.890625,
-    "boardBottom": 650.890625
+    "controlsTop": 722.171875,
+    "controlsBottom": 774.171875,
+    "controlsMinButtonHeight": 52,
+    "boardTop": 125.828125,
+    "boardBottom": 656.171875
   }
 }

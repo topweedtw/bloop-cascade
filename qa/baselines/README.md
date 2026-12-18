@@ -2,6 +2,8 @@
 
 Reference screenshots for `npm run test:visual`. (繁體中文摘要：視覺比對的基準圖，由本機 Chrome 156 在 Linux headless 產生；更新前請先看規則檔。)
 
+> **line/3d:** The PNGs and `metrics.json` in this folder are the visual baselines for the `line/3d` branch, which keeps the original 3D appearance. They are not the gem-appearance baselines of `main`. (繁體中文：本資料夾的基準圖與 metrics.json 屬於 line/3d 分支的原本 3D 外觀，不是 main 的寶石外觀基準。)
+
 ## What these are
 
 One PNG per viewport and scene, named `<viewport>-<scene>.png`:
