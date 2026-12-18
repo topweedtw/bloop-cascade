@@ -1,8 +1,9 @@
 name: Line Previews
 
-# Preview aliases only. On push to `main` or `line/3d`, deploy that branch's
-# build to a Cloudflare Pages *preview* branch alias of project `puyo`:
+# Preview aliases only. On push to `main`, `line/2d` or `line/3d`, deploy that
+# branch's build to a Cloudflare Pages *preview* branch alias of project `puyo`:
 #   main    -> preview-main  (https://preview-main.puyo-9zw.pages.dev)
+#   line/2d -> line-2d       (https://line-2d.puyo-9zw.pages.dev)
 #   line/3d -> line-3d       (https://line-3d.puyo-9zw.pages.dev)
 # This workflow never deploys the Pages production branch and never touches
 # the production site (https://bubble.zwlegend.com/). Pages branch names
@@ -13,7 +14,7 @@ name: Line Previews
 # runs nothing from the repo tree; it only receives the built `dist` artifact.
 on:
   push:
-    branches: [main, line/3d]
+    branches: [main, line/2d, line/3d]
 
 permissions:
   contents: read
@@ -66,11 +67,14 @@ jobs:
             main)
               PREVIEW_BRANCH=preview-main
               ;;
+            line/2d)
+              PREVIEW_BRANCH=line-2d
+              ;;
             line/3d)
               PREVIEW_BRANCH=line-3d
               ;;
             *)
-              echo "Refusing to deploy: git branch '$REF_NAME' is not in the allowlist (main, line/3d)."
+              echo "Refusing to deploy: git branch '$REF_NAME' is not in the allowlist (main, line/2d, line/3d)."
               exit 1
               ;;
           esac
@@ -160,9 +164,9 @@ jobs:
           set -euo pipefail
           # Re-check right before deploy: allowlist, then denylist.
           case "$PREVIEW_BRANCH" in
-            preview-main|line-3d) ;;
+            preview-main|line-2d|line-3d) ;;
             *)
-              echo "Refusing to deploy: Pages branch '$PREVIEW_BRANCH' is not preview-main or line-3d."
+              echo "Refusing to deploy: Pages branch '$PREVIEW_BRANCH' is not preview-main, line-2d or line-3d."
               exit 1
               ;;
           esac
