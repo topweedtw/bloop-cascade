@@ -1,0 +1,75 @@
+name: Build
+
+# Reusable workflow: the single place that runs npm ci + test + build.
+# Callers: ci.yml (push to short-lived branches), preview.yml (pull_request,
+# uploads dist for the deploy job), line-previews.yml (push to long-lived
+# branches, uploads dist). Each event runs this exactly once.
+#
+# This workflow runs repository code, so it must never receive secrets.
+# Callers must not pass `secrets: inherit`.
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: "Upload dist/ under this artifact name; empty means no upload"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: test + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install, test and build
+        run: |
+          npm ci
+          npm test
+          npm run build
+          test -f dist/index.html
+
+      # Visual regression: scripts/visual.mjs needs a Chrome binary
+      # (puppeteer-core, default /usr/bin/google-chrome, present on
+      # GitHub-hosted ubuntu runners) and compares against qa/baselines
+      # with zero diff tolerance. Baselines may have been generated on a
+      # different OS, so this step is non-blocking until the baselines are
+      # verified on Linux; then remove continue-on-error to make it a gate.
+      # It reuses the dist/ built above instead of `npm run test:visual`,
+      # which would rebuild.
+      - name: Visual regression (non-blocking for now)
+        id: visual
+        timeout-minutes: 5
+        continue-on-error: true
+        run: node scripts/visual.mjs compare
+
+      - name: Upload visual diff on failure
+        if: steps.visual.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-diff
+          path: qa/visual-diff
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload dist artifact
+        if: inputs.artifact-name != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: dist
+          if-no-files-found: error
+          retention-days: 3

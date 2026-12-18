@@ -4,14 +4,22 @@ name: Preview
 # branch of the Cloudflare Pages project (`puyo`).
 #
 # Two jobs. `build` runs the PR's code (npm ci, tests, vite build) with no
-# Cloudflare credential. `deploy` has the credential but has no checkout and
-# runs nothing from the PR tree; it only receives the built `dist` artifact.
+# Cloudflare credential and only contents:read. `deploy` has the credential
+# and pull-requests:write, but has no checkout and runs nothing from the PR
+# tree; it only receives the built `dist` artifact.
+#
+# The build job doubles as the PR's CI (test + build) via build.yml, so
+# ci.yml deliberately does not trigger on pull_request.
+#
+# Missing Cloudflare credentials fail the deploy job (red). A skipped
+# deploy must never look like a successful one. Fork PRs and
+# Dependabot PRs are the exceptions: the deploy job is skipped
+# entirely because secrets are not available to them.
 on:
   pull_request:
 
 permissions:
   contents: read
-  pull-requests: write
 
 concurrency:
   group: preview-${{ github.event.pull_request.number }}
@@ -19,41 +27,31 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install and build
-        run: |
-          npm ci
-          npm test
-          npm run build
-          test -f dist/index.html
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: preview-dist
-          path: dist
-          if-no-files-found: error
+    name: CI (test + build)
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      artifact-name: preview-dist
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    # Extra guard: never run when the PR head branch is main.
-    if: github.head_ref != 'main'
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    # Never run when the PR head branch is main, and never for forks
+    # (no secrets there; the build job above is their CI).
+    if: >-
+      github.head_ref != 'main' &&
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     # This job has no repository checkout and runs no project install, test or
     # build. Nothing from the PR tree (package.json, lockfile, node_modules,
     # scripts) can run here.
     steps:
-      - name: Check whether preview credentials are configured
-        id: creds
+      - name: Require preview credentials
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT_ID_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -61,101 +59,101 @@ jobs:
         run: |
           set +x
           if [ -z "$CF_API_TOKEN" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "CLOUDFLARE_API_TOKEN is not set on this repository."
-              echo "Skipping the preview deploy. This job will not use any other credential, including production deploy credentials."
-            } | tee /tmp/preview-skip.txt
-            echo "skip_reason<<EOF" >> "$GITHUB_OUTPUT"
-            cat /tmp/preview-skip.txt >> "$GITHUB_OUTPUT"
-            echo "EOF" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::CLOUDFLARE_API_TOKEN is not set on this repository. Preview deploy cannot run; failing instead of silently skipping."
+            exit 1
           fi
-          if [ -n "$CF_ACCOUNT_ID_VAR" ]; then
-            echo "account_source=var" >> "$GITHUB_OUTPUT"
-          elif [ -n "$CF_ACCOUNT_ID_SECRET" ]; then
-            echo "account_source=secret" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "CLOUDFLARE_ACCOUNT_ID is not set as a variable or secret on this repository."
-              echo "Skipping the preview deploy. This job will not use any other credential."
-            } | tee /tmp/preview-skip.txt
-            echo "skip_reason<<EOF" >> "$GITHUB_OUTPUT"
-            cat /tmp/preview-skip.txt >> "$GITHUB_OUTPUT"
-            echo "EOF" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [ -z "$CF_ACCOUNT_ID_VAR" ] && [ -z "$CF_ACCOUNT_ID_SECRET" ]; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID is not set as a variable or secret on this repository. Preview deploy cannot run; failing instead of silently skipping."
+            exit 1
           fi
-          echo "configured=true" >> "$GITHUB_OUTPUT"
-
-      - name: Comment that preview was skipped
-        if: steps.creds.outputs.configured != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REASON: ${{ steps.creds.outputs.skip_reason }}
-        run: |
-          gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --body "$(printf 'Preview deploy skipped.\n\n%s\n' "$REASON")"
 
       - uses: actions/download-artifact@v4
-        if: steps.creds.outputs.configured == 'true'
         with:
           name: preview-dist
           path: dist
 
       - name: Check built artifact
-        if: steps.creds.outputs.configured == 'true'
         run: test -f dist/index.html
 
       # Node is only needed to install the pinned wrangler. No lockfile cache,
       # no project install. This step has no Cloudflare credential in its env.
       - uses: actions/setup-node@v4
-        if: steps.creds.outputs.configured == 'true'
         with:
           node-version: 22
 
       - name: Install pinned wrangler
-        if: steps.creds.outputs.configured == 'true'
         run: |
           set -euo pipefail
           npm install --ignore-scripts --no-fund --no-audit --prefix /tmp/wrangler-pin wrangler@3.114.17
           /tmp/wrangler-pin/node_modules/.bin/wrangler --version
 
       - name: Deploy Cloudflare Pages preview
-        if: steps.creds.outputs.configured == 'true'
         id: deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PREVIEW_BRANCH: ${{ github.head_ref }}
+          # Unique per PR and never a reserved alias (main, preview-main,
+          # line-2d, line-3d, production): a PR whose head branch happens
+          # to be named e.g. line-2d must not overwrite that line's fixed
+          # preview alias, and two PRs must not share one alias.
+          PREVIEW_BRANCH: pr-${{ github.event.pull_request.number }}
         run: |
           set +x
           set -euo pipefail
-          BRANCH_LC="$(printf '%s' "$PREVIEW_BRANCH" | tr '[:upper:]' '[:lower:]')"
-          case "$BRANCH_LC" in
-            ''|main|master|production|prod)
-              echo "Refusing to deploy preview for branch '$PREVIEW_BRANCH'."
+          case "$PREVIEW_BRANCH" in
+            pr-[0-9]*)
+              case "${PREVIEW_BRANCH#pr-}" in
+                ''|*[!0-9]*)
+                  echo "Refusing to deploy preview: '$PREVIEW_BRANCH' is not pr-<number>."
+                  exit 1
+                  ;;
+              esac
+              ;;
+            *)
+              echo "Refusing to deploy preview: '$PREVIEW_BRANCH' is not pr-<number>."
               exit 1
               ;;
           esac
-          # Deploy only the checked PR head branch name; main/production names
-          # are rejected above (case-insensitive). --branch= keeps a leading
-          # '-' in the name from being parsed as a flag.
           /tmp/wrangler-pin/node_modules/.bin/wrangler pages deploy dist \
             --project-name puyo \
             --branch="$PREVIEW_BRANCH" \
             --commit-dirty=true \
             | tee /tmp/wrangler-out.txt
-          URL="$(grep -Eo 'https://[a-zA-Z0-9.-]+\.puyo-9zw\.pages\.dev[^[:space:]]*' /tmp/wrangler-out.txt | head -1)"
-          if [ -z "$URL" ]; then
+          if ! grep -Eq 'https://[a-zA-Z0-9.-]+\.puyo-9zw\.pages\.dev' /tmp/wrangler-out.txt; then
             echo "Could not find a *.puyo-9zw.pages.dev URL in wrangler output."
             exit 1
           fi
+          # Comment the stable branch-alias URL for this PR, not the
+          # per-deployment hash URL wrangler prints first: pr-<number>
+          # is DNS-safe, so its Pages alias is exactly this host.
+          URL="https://${PREVIEW_BRANCH}.puyo-9zw.pages.dev"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "branch=$PREVIEW_BRANCH" >> "$GITHUB_OUTPUT"
 
-      - name: Comment preview URL on the PR
-        if: steps.creds.outputs.configured == 'true' && steps.deploy.outputs.url != ''
+      - name: Comment preview URL on the PR (update existing)
+        if: steps.deploy.outputs.url != ''
+        # A comment failure (e.g. restricted token) must not turn a
+        # successful deploy red.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           URL: ${{ steps.deploy.outputs.url }}
+          PREVIEW_BRANCH: ${{ steps.deploy.outputs.branch }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --body "$(printf 'Preview: %s\n\nThis is a Pages preview alias for the PR branch. It is not production.\n' "$URL")"
+          set +e
+          MARKER='<!-- bloop-preview -->'
+          BODY="$(printf '%s\nPreview: %s\n\nThis is the Pages preview alias `%s` for PR #%s. It is not production.\n' "$MARKER" "$URL" "$PREVIEW_BRANCH" "$PR_NUMBER")"
+          # --slurp wraps all pages into one array so `last` is the
+          # overall latest match; plain --paginate would run the jq
+          # filter once per page. Only trust markers on comments
+          # authored by github-actions[bot].
+          EXISTING_ID="$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --slurp \
+            --jq "[.[][] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$MARKER\")))] | last | .id // empty")"
+          if [ -n "$EXISTING_ID" ]; then
+            gh api --method PATCH "repos/${REPO}/issues/comments/${EXISTING_ID}" -f body="$BODY" >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY"
+          fi
+          exit 0
