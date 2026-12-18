@@ -25,7 +25,7 @@ html[data-theme='3d'] #app::after { width: 14vmax; height: 14vmax; left: 6vw; bo
 @keyframes float-a-3d { to { transform: translate3d(6vmax, 5vmax, 0) scale(1.1); } }
 @keyframes float-b-3d { to { transform: translate3d(-5vmax, -6vmax, 0) scale(.92); } }
 html[data-theme='3d'] button { font: inherit; color: inherit; cursor: pointer; }
-html[data-theme='3d'] .game { position: relative; z-index: 1; min-height: 100dvh; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: grid; place-items: center; }
+html[data-theme='3d'] .game { position: relative; z-index: 1; height: 100dvh; overflow: hidden; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: grid; place-items: center; }
 html[data-theme='3d'] .game-shell { width: min(100%, 520px); display: grid; gap: 12px; }
 html[data-theme='3d'] .topbar, html[data-theme='3d'] .hud, html[data-theme='3d'] .actions { display: flex; align-items: center; gap: 8px; }
 html[data-theme='3d'] .topbar { justify-content: space-between; }
@@ -50,6 +50,9 @@ html[data-theme='3d'] canvas#board { width: 100%; height: 100%; display: block; 
 html[data-theme='3d'] canvas#cpu-board { width: 100%; height: 100%; display: block; }
 html[data-theme='3d'] .hud { justify-content: space-between; font-weight: 800; font-size: .79rem; color: #4b3a8c; }
 html[data-theme='3d'] .hud strong { display: block; color: #2b1f5c; font-size: 1.05rem; }
+html[data-theme='3d'] .hud-label { display: block; letter-spacing: .06em; }
+html[data-theme='3d'] .hud-label i { display: none; }
+html[data-theme='3d'] .controls .ctrl-icon { width: 1.35rem; height: 1.35rem; display: block; margin: auto; fill: currentColor; }
 html[data-theme='3d'] .controls { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 html[data-theme='3d'] .controls button { min-height: 52px; border: 2px solid var(--ink); border-radius: 14px; background: linear-gradient(#50adff, #0878ef); color: #fff; text-shadow: 0 1px 0 rgba(58,31,143,.7); box-shadow: inset 0 2px rgba(255,255,255,.45), 0 3px 0 var(--ink); font-size: 1.45rem; font-weight: 900; touch-action: none; }
 html[data-theme='3d'] .overlay { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; border-radius: 18px; background: rgba(255,255,255,.78); color: #2b1f5c; backdrop-filter: blur(4px); padding: 20px; }
@@ -62,7 +65,7 @@ html[data-theme='3d'] .overlay button { border: 2px solid var(--ink); border-rad
 @media (min-width: 720px) {
 html[data-theme='3d'] .game-shell { width: min(820px, 100%); grid-template-columns: auto 1fr; align-items: start; column-gap: 24px; }
 html[data-theme='3d'] .topbar { grid-column: 1 / -1; }
-html[data-theme='3d'] .board-row { --bw: min(380px, 39dvh); }
+html[data-theme='3d'] .board-row { --bw: min(380px, calc((100dvh - 190px) / 2)); }
 html[data-theme='3d'] .boards { grid-column: 1; grid-row: 2; }
 html[data-theme='3d'] .hud { grid-column: 2; grid-row: 2; display: grid; gap: 16px; align-content: start; justify-content: start; padding-top: 8px; }
 html[data-theme='3d'] .controls { grid-column: 1; grid-row: 3; }
@@ -130,7 +133,7 @@ html[data-theme='jewel'], html[data-theme='jewel'] body, html[data-theme='jewel'
 html[data-theme='jewel'] body { min-height: 100dvh; overscroll-behavior: none; position: relative; overflow-x: hidden; background: radial-gradient(ellipse at 50% 20%, #24120b 0%, #0f0806 55%, #070303 100%) fixed; }
 html[data-theme='jewel'] button { font: inherit; color: inherit; cursor: pointer; }
 /* ---- layout skeleton (mobile first; wider screens below) ---- */
-html[data-theme='jewel'] .game { position: relative; z-index: 1; min-height: 100dvh; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: grid; align-items: start; justify-items: center; }
+html[data-theme='jewel'] .game { position: relative; z-index: 1; height: 100dvh; overflow: hidden; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); display: grid; align-items: start; justify-items: center; }
 html[data-theme='jewel'] .game-shell {
   --fs-label: 8px; --fs-value: 10px; --fs-zh: 10px;
   --colw: 88px;
@@ -245,7 +248,7 @@ html[data-theme='jewel'] .game-shell[data-mode="battle"] .controls button { min-
 /* ---- desktop ---- */
 @media (min-width: 720px) {
 html[data-theme='jewel'] .game { place-items: center; }
-html[data-theme='jewel'] .game-shell { --fs-label: 10px; --fs-value: 16px; --fs-zh: 12px; --colw: clamp(190px, calc(var(--pbw) * .58), 230px); --pbw: min(380px, calc((100dvh - 215px) / 2), calc(100vw - 330px)); min-height: auto; grid-template-rows: none; gap: 16px; }
+html[data-theme='jewel'] .game-shell { --fs-label: 10px; --fs-value: 16px; --fs-zh: 12px; --colw: clamp(190px, calc(var(--pbw) * .58), 230px); --pbw: min(380px, calc((100dvh - 235px) / 2), calc(100vw - 330px)); min-height: auto; grid-template-rows: none; gap: 16px; }
 html[data-theme='jewel'] .boards { padding: 18px; column-gap: 22px; row-gap: 14px; grid-template-rows: auto auto 1fr; align-content: start; justify-content: normal; }
 html[data-theme='jewel'] .hud { gap: 14px; margin-top: 8px; }
 html[data-theme='jewel'] .hud > div, html[data-theme='jewel'] .side-head { padding: 10px 14px; gap: 8px; }
