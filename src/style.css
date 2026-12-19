@@ -48,6 +48,8 @@ html[data-theme='3d'] .next-label { font-weight: 900; font-size: clamp(.7rem, ca
 html[data-theme='3d'] .next-col canvas { width: 100%; aspect-ratio: 1.75 / 2.5; display: block; }
 html[data-theme='3d'] canvas#board { width: 100%; height: 100%; display: block; touch-action: none; }
 html[data-theme='3d'] canvas#cpu-board { width: 100%; height: 100%; display: block; }
+/* CPU board frame: theme blue (the player's 3D well frame is pink), drawn outside the canvas so layout is unchanged. */
+html[data-theme='3d'] .side-cpu .play-area { border-radius: 14px; box-shadow: 0 0 0 3px #0878ef, 0 0 0 5px #fff, 0 0 0 7px var(--ink); }
 html[data-theme='3d'] .hud { justify-content: space-between; font-weight: 800; font-size: .79rem; color: #4b3a8c; }
 html[data-theme='3d'] .hud strong { display: block; color: #2b1f5c; font-size: 1.05rem; }
 html[data-theme='3d'] .hud-label { display: block; letter-spacing: .06em; }
