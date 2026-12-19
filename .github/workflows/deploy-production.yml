@@ -1,13 +1,19 @@
 name: Deploy Production
 
-# Manual only. Deploys main to the Cloudflare Pages production branch
-# of project `puyo` (bubble.zwlegend.com). Never runs automatically.
+# Two manual triggers, never automatic:
+# 1. workflow_dispatch from main with confirm=deploy (Actions UI)
+# 2. an issue comment with exact body "/deploy-production" from the
+#    repo owner. 丹丹 posts that comment only after Tan approves the
+#    Muse approval card, so approving the card is the deploy button.
+#    The build always checks out main, whatever issue it was typed on.
 on:
   workflow_dispatch:
     inputs:
       confirm:
         description: 'Type deploy to confirm production deploy'
         required: true
+  issue_comment:
+    types: [created]
 
 permissions:
   contents: read
@@ -19,9 +25,13 @@ concurrency:
 jobs:
   build:
     name: CI (test + build)
-    # workflow_dispatch can be started from any branch; production must
-    # only ever build main, so refuse to run from anything else.
-    if: inputs.confirm == 'deploy' && github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       inputs.confirm == 'deploy' &&
+       github.ref == 'refs/heads/main') ||
+      (github.event_name == 'issue_comment' &&
+       github.event.comment.body == '/deploy-production' &&
+       github.event.comment.author_association == 'OWNER')
     permissions:
       contents: read
     uses: ./.github/workflows/build.yml
