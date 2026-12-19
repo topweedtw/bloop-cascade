@@ -1,0 +1,70 @@
+name: Deploy Production
+
+# Manual only. Deploys main to the Cloudflare Pages production branch
+# of project `puyo` (bubble.zwlegend.com). Never runs automatically.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type deploy to confirm production deploy'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: CI (test + build)
+    # workflow_dispatch can be started from any branch; production must
+    # only ever build main, so refuse to run from anything else.
+    if: inputs.confirm == 'deploy' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      artifact-name: production-dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Require credentials
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCOUNT_ID_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +x
+          if [ -z "$CF_API_TOKEN" ]; then echo "::error::CLOUDFLARE_API_TOKEN not set"; exit 1; fi
+          if [ -z "$CF_ACCOUNT_ID_VAR" ] && [ -z "$CF_ACCOUNT_ID_SECRET" ]; then echo "::error::CLOUDFLARE_ACCOUNT_ID not set"; exit 1; fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: production-dist
+          path: dist
+      - name: Check built artifact
+        run: test -f dist/index.html
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned wrangler
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-fund --no-audit --prefix /tmp/wrangler-pin wrangler@3.114.17
+      - name: Deploy to production branch
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +x
+          set -euo pipefail
+          /tmp/wrangler-pin/node_modules/.bin/wrangler pages deploy dist \
+            --project-name puyo \
+            --branch=main \
+            --commit-dirty=true
