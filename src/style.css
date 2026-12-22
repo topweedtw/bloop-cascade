@@ -276,8 +276,11 @@ html[data-theme='jewel'] .game-shell[data-mode="battle"] .controls button { min-
 }
 
 
-html[data-theme] .game.with-pad {
+/* Keep the fixed pad outside the scrollable game so its overflow cannot clip it. */
+.game.with-pad, .gamepad {
   --pad-size: clamp(96px, 15dvh, 132px);
+}
+html[data-theme] .game.with-pad {
   --game-height: calc(100dvh - var(--pad-size) - max(12px, env(safe-area-inset-bottom)));
   height: var(--game-height);
   padding-bottom: 12px;
@@ -285,6 +288,7 @@ html[data-theme] .game.with-pad {
 }
 .gamepad {
   position: fixed;
+  z-index: 2;
   bottom: max(10px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
