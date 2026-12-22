@@ -321,7 +321,7 @@ html[data-theme] .game.with-pad {
 .pressed .knob { transition: none; }
 html[data-theme] .gamepad button {
   --cap: #8940cf;
-  width: clamp(64px, 19vw, 88px);
+  width: clamp(54px, 16vw, 88px);
   aspect-ratio: 1;
   display: grid;
   place-content: center;
