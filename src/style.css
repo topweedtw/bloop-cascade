@@ -335,7 +335,7 @@ html[data-theme] .gamepad button.pressed { transform: translateY(4px); filter: b
     place-items: start center;
   }
   html[data-theme='3d'] .with-pad .game-shell { width: 100%; gap: 6px; }
-  html[data-theme='3d'] .with-pad .topbar h1,
+  html[data-theme='3d'] .with-pad .topbar h1 { display: none; }
   html[data-theme='3d'] .with-pad .topbar { justify-content: flex-end; }
   html[data-theme='3d'] .with-pad .topbar button { padding: .3rem .7rem; }
   /* HUD: a single row above the board (it is the last child of .boards in the DOM). */

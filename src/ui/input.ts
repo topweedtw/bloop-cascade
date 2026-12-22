@@ -160,7 +160,6 @@ export function bindGamepad(pad: HTMLElement, actions: InputActions, enabled: ()
       pointers.set(control, event.pointerId);
       control.classList.add('pressed');
       if (control === stick) drag(event);
-      else if (control.dataset.pad === 'rotate-ccw') actions.rotateCCW();
       else if (control.dataset.pad === 'rotate') actions.rotateCW();
       else actions.hardDrop();
     });
