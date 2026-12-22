@@ -27,11 +27,8 @@ if (!app) throw new Error('Application root is missing.');
 
 const controlIcon = (body: string): string => `<svg class="ctrl-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${body}</svg>`;
 const CONTROL_ICONS = {
-  left: controlIcon('<path d="M2 8L8 2.5V6H14V10H8V13.5Z"/>'),
   ccw: controlIcon('<path fill="none" stroke="currentColor" stroke-width="2.2" d="M4.5 11.5A4.5 4.5 0 1 0 8 4"/><path d="M3.5 4L8 1.2V6.8Z"/>'),
   cw: controlIcon('<path fill="none" stroke="currentColor" stroke-width="2.2" d="M11.5 11.5A4.5 4.5 0 1 1 8 4"/><path d="M12.5 4L8 1.2V6.8Z"/>'),
-  right: controlIcon('<path d="M14 8L8 2.5V6H2V10H8V13.5Z"/>'),
-  soft: controlIcon('<path d="M8 14L2.5 8H6V2H10V8H13.5Z"/>'),
   drop: controlIcon('<path d="M8 11.5L3 6.5H6V2H10V6.5H13ZM2 12.5H14V14.5H2Z"/>'),
 } as const;
 
@@ -61,7 +58,6 @@ app.innerHTML = `
         <div class="overlay" id="pause-overlay" hidden><div><h2>暫停中</h2><div class="choices"><button type="button" data-resume>繼續</button><button type="button" data-menu>返回選單</button></div></div></div>
         <div class="overlay" id="gameover-overlay" hidden><div><h2 id="result-title">遊戲結束</h2><p id="final-score"></p><div class="choices"><button type="button" data-again>再玩一次</button><button type="button" data-menu>返回選單</button></div></div></div>
       </div>
-      <nav class="controls" aria-label="遊戲操作"><button type="button" data-action="left" aria-label="向左">${CONTROL_ICONS.left}</button><button type="button" data-action="ccw" aria-label="逆時針旋轉">${CONTROL_ICONS.ccw}</button><button type="button" data-action="cw" aria-label="順時針旋轉">${CONTROL_ICONS.cw}</button><button type="button" data-action="right" aria-label="向右">${CONTROL_ICONS.right}</button><button type="button" data-action="soft" aria-label="加速落下">${CONTROL_ICONS.soft}</button><button type="button" data-action="drop" aria-label="直接落下">${CONTROL_ICONS.drop}</button></nav>
     </div>
   </section>
   ${touchEnabled ? `
@@ -318,24 +314,12 @@ const actions = {
   restart,
   cellSize: () => board.getBoundingClientRect().width / views.player.renderer.cellUnits,
 };
-// Input is bound to the player's canvas and the on-screen buttons only; the CPU is watch-only.
+// Keyboard, board gestures and the gamepad control only the player.
 const resetPad = touchEnabled
   ? bindGamepad(requireElement('.gamepad'), actions, () => started && !paused && !isOver())
   : undefined;
 bindInput(board, actions, () => touchParam === '1' && mode === 'battle');
 
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
-  const action = button.dataset.action;
-  const handler = (): void => {
-    if (action === 'left') actions.left();
-    else if (action === 'right') actions.right();
-    else if (action === 'ccw') actions.rotateCCW();
-    else if (action === 'cw') actions.rotateCW();
-    else if (action === 'soft') actions.softDrop();
-    else if (action === 'drop') actions.hardDrop();
-  };
-  button.addEventListener('pointerdown', event => { event.preventDefault(); handler(); });
-}
 requireElement<HTMLButtonElement>('#pause').addEventListener('click', togglePause);
 requireElement<HTMLButtonElement>('#restart').addEventListener('click', restart);
 for (const button of modeOverlay.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
