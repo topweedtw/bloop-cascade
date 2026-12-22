@@ -44,7 +44,9 @@ const sideMarkup = (side: Side, name: string, boardId: string, nextId: string): 
         </div>
       </section>`;
 
-const touchEnabled = new URLSearchParams(location.search).get('touch') === '1';
+const touchParam = new URLSearchParams(location.search).get('touch');
+const touchEnabled = touchParam === '1' ||
+  (touchParam === null && navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
 app.innerHTML = `
   <section class="game${touchEnabled ? ' with-pad' : ''}">
     <div class="game-shell" data-mode="endless">
@@ -319,7 +321,7 @@ const actions = {
 const resetPad = touchEnabled
   ? bindGamepad(requireElement('.gamepad'), actions, () => started && !paused && !isOver())
   : undefined;
-bindInput(board, actions, () => touchEnabled && mode === 'battle');
+bindInput(board, actions, () => touchParam === '1' && mode === 'battle');
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
   const action = button.dataset.action;
