@@ -168,6 +168,30 @@ describe('bindInput', () => {
     expect(canvas.listenerCount('pointercancel')).toBe(0);
   });
 
+  it('ignores implicitly captured touches until enabled and tracks only one finger', () => {
+    const { actions, calls } = makeActions();
+    let enabled = false;
+    const unbind = bindInput(canvas as unknown as HTMLCanvasElement, actions, () => enabled);
+    const touch = (id: number, x: number, y: number) => ({ ...pointerEvent(id, x, y), pointerType: 'touch' });
+    canvas.setPointerCapture(1);
+    canvas.dispatch('pointerdown', touch(1, 0, 0));
+    canvas.dispatch('pointermove', touch(1, 40, 60));
+    canvas.dispatch('pointerup', touch(1, 40, 60));
+    expect(calls).toEqual([]);
+
+    enabled = true;
+    canvas.dispatch('pointerdown', touch(2, 50, 50));
+    canvas.dispatch('pointerdown', touch(3, 100, 100));
+    canvas.dispatch('pointerup', touch(3, 100, 100));
+    canvas.dispatch('pointermove', touch(2, 30, 50));
+    canvas.dispatch('pointermove', touch(2, 50, 70));
+    canvas.dispatch('pointerup', touch(2, 50, 110));
+    canvas.dispatch('pointerdown', touch(4, 50, 50));
+    canvas.dispatch('pointerup', touch(4, 50, 50));
+    expect(calls).toEqual(['left', 'right', 'softDrop', 'hardDrop', 'rotateCW']);
+    unbind();
+  });
+
   it('releases pointer capture on pointercancel without dispatching tap or flick actions', () => {
     const { actions, calls } = makeActions();
     const unbind = bindInput(canvas as unknown as HTMLCanvasElement, actions);

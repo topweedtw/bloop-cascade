@@ -10,7 +10,7 @@ export interface InputActions {
   cellSize(): number;
 }
 
-export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () => void {
+export function bindInput(canvas: HTMLCanvasElement, actions: InputActions, allowTouch = () => false): () => void {
   const held = new Map<string, number>();
   const trigger = (key: string): void => {
     if (key === 'ArrowLeft') actions.left();
@@ -41,34 +41,42 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () 
       held.delete(event.key);
     }
   };
+  // Browsers can implicitly capture touches even when pointerdown was ignored.
+  let activePointer: number | undefined;
   let startX = 0;
   let startY = 0;
   let lastX = 0;
   let lastY = 0;
   let startedAt = 0;
   const pointerDown = (event: PointerEvent): void => {
+    if (activePointer !== undefined || (event.pointerType === 'touch' && !allowTouch())) return;
+    activePointer = event.pointerId;
     canvas.setPointerCapture(event.pointerId);
     startX = lastX = event.clientX; startY = lastY = event.clientY; startedAt = performance.now();
   };
   const pointerMove = (event: PointerEvent): void => {
-    if (!canvas.hasPointerCapture(event.pointerId)) return;
+    if (event.pointerId !== activePointer) return;
     const threshold = Math.max(18, actions.cellSize() / 2);
     while (event.clientX - lastX >= threshold) { actions.right(); lastX += threshold; }
     while (lastX - event.clientX >= threshold) { actions.left(); lastX -= threshold; }
     while (event.clientY - lastY >= threshold) { actions.softDrop(); lastY += threshold; }
   };
   const pointerUp = (event: PointerEvent): void => {
-    if (!canvas.hasPointerCapture(event.pointerId)) return;
-    canvas.releasePointerCapture(event.pointerId);
+    if (event.pointerId !== activePointer) return;
+    activePointer = undefined;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
     const dy = event.clientY - startY;
     const dx = event.clientX - startX;
     if (dy > 48 && performance.now() - startedAt < 240) actions.hardDrop();
     else if (Math.abs(dx) < 12 && Math.abs(dy) < 12) actions.rotateCW();
   };
   const pointerCancel = (event: PointerEvent): void => {
+    if (event.pointerId !== activePointer) return;
+    activePointer = undefined;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   };
   const blur = (): void => {
+    activePointer = undefined;
     for (const id of held.values()) { window.clearTimeout(id); window.clearInterval(id); }
     held.clear();
   };
@@ -79,6 +87,7 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () 
   canvas.addEventListener('pointermove', pointerMove);
   canvas.addEventListener('pointerup', pointerUp);
   canvas.addEventListener('pointercancel', pointerCancel);
+  canvas.addEventListener('lostpointercapture', pointerCancel);
   return () => {
     for (const id of held.values()) { window.clearTimeout(id); window.clearInterval(id); }
     window.removeEventListener('keydown', keydown);
@@ -87,6 +96,7 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions): () 
     canvas.removeEventListener('pointermove', pointerMove);
     canvas.removeEventListener('pointerup', pointerUp);
     canvas.removeEventListener('pointercancel', pointerCancel);
+    canvas.removeEventListener('lostpointercapture', pointerCancel);
     window.removeEventListener('blur', blur);
   };
 }
