@@ -335,13 +335,14 @@ html[data-theme] .gamepad button:last-child { --cap: #d52a61; margin-bottom: 20p
 .gamepad .ctrl-icon { width: 24px; height: 24px; fill: currentColor; }
 html[data-theme] .gamepad button.pressed { transform: translateY(4px); filter: brightness(1.25); box-shadow: inset 0 4px 6px #0006; }
 
-/* Phone portrait layout (default 3D theme, touch pad on): one-line HUD on top, board as large as the
+/* Phone portrait layout (tall narrow viewport, default 3D theme, touch pad on): one-line HUD on top, board as large as the
    width/height allow, translucent stick (left) and rotate/drop (right) overlaid at the bottom with
    thumb margins, all inside the safe area. Layout only; no input or gameplay parameters change. */
-@media (max-width: 719px) and (orientation: portrait) {
-  html[data-theme='3d'] .game.with-pad {
-    --pad-edge: max(22px, calc(env(safe-area-inset-left) + 14px));
+@media (orientation: portrait) and (max-aspect-ratio: 3/5) {
+  html[data-theme='3d'] .game.with-pad, html[data-theme='3d'] .gamepad {
     --pad-bottom: max(26px, calc(env(safe-area-inset-bottom) + 14px));
+  }
+  html[data-theme='3d'] .game.with-pad {
     --game-height: calc(100dvh - var(--pad-size) - var(--pad-bottom));
     height: 100dvh;
     overflow: hidden;
@@ -365,7 +366,7 @@ html[data-theme] .gamepad button.pressed { transform: translateY(4px); filter: b
     --pbw: min(300px, calc((var(--game-height) - 120px - env(safe-area-inset-top)) / 3.1), calc((100vw - 32px) / 1.4));
   }
   html[data-theme='3d'] .gamepad {
-    left: var(--pad-edge);
+    left: max(22px, calc(env(safe-area-inset-left) + 14px));
     right: max(22px, calc(env(safe-area-inset-right) + 14px));
     bottom: var(--pad-bottom);
     transform: none;
