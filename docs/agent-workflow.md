@@ -17,6 +17,10 @@
 `topweedtw` 身分出現，產出在 PR／issue 內標明角色。因為同身分不能自我核准，
 放行條件不用 approval，改用 required status checks（見下）。
 
+## 本機驗證
+
+開 PR 前，在專案根目錄執行 `npm run verify`。它會先跑 `npm test`，測試全部通過後才執行 `npm run build`。
+
 ## Label 狀態機
 
 狀態 label（同一時間只應有一個）：
