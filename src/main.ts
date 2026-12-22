@@ -61,13 +61,13 @@ app.innerHTML = `
       </div>
       <nav class="controls" aria-label="遊戲操作"><button type="button" data-action="left" aria-label="向左">${CONTROL_ICONS.left}</button><button type="button" data-action="ccw" aria-label="逆時針旋轉">${CONTROL_ICONS.ccw}</button><button type="button" data-action="cw" aria-label="順時針旋轉">${CONTROL_ICONS.cw}</button><button type="button" data-action="right" aria-label="向右">${CONTROL_ICONS.right}</button><button type="button" data-action="soft" aria-label="加速落下">${CONTROL_ICONS.soft}</button><button type="button" data-action="drop" aria-label="直接落下">${CONTROL_ICONS.drop}</button></nav>
     </div>
-    ${touchEnabled ? `
+  </section>
+  ${touchEnabled ? `
       <nav class="gamepad" aria-label="遊戲操作">
         <div class="stick" role="img" aria-label="向左 向右 加速落下"><span class="knob"></span></div>
         <button type="button" data-pad="rotate" aria-label="順時針旋轉">${CONTROL_ICONS.cw}旋轉</button>
         <button type="button" data-pad="drop" aria-label="直接落下">${CONTROL_ICONS.drop}直落</button>
-      </nav>` : ''}
-  </section>`;
+      </nav>` : ''}`;
 
 function requireElement<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
