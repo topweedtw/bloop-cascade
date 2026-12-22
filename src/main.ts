@@ -305,7 +305,8 @@ const actions = {
   cellSize: () => board.getBoundingClientRect().width / views.player.renderer.cellUnits,
 };
 // Input is bound to the player's canvas and the on-screen buttons only; the CPU is watch-only.
-bindInput(board, actions);
+const touchEnabled = new URLSearchParams(location.search).get('touch') === '1';
+bindInput(board, actions, () => touchEnabled && mode === 'battle');
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
   const action = button.dataset.action;
