@@ -38,7 +38,7 @@ html[data-theme='3d'] .topbar button { font-size: inherit; }
  
 }
 html[data-theme='3d'] .topbar button, html[data-theme='3d'] .actions button { border: 2px solid var(--ink); border-radius: 999px; background: linear-gradient(#ff78b1, var(--pink)); color: #fff; padding: .5rem .8rem; font-weight: 800; box-shadow: 0 3px 0 var(--ink); text-shadow: 0 1px 0 rgba(58,31,143,.6); }
-html[data-theme='3d'] .topbar button:active, html[data-theme='3d'] .actions button:active, html[data-theme='3d'] .controls button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+html[data-theme='3d'] .topbar button:active, html[data-theme='3d'] .actions button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 html[data-theme='3d'] .boards { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 html[data-theme='3d'] .side { display: grid; gap: 4px; justify-items: center; }
 html[data-theme='3d'] .board-row { --bw: min(360px, 34dvh, calc((var(--game-height, 100dvh) - 270px) / 2), calc((100vw - 32px) / 1.35)); display: flex; align-items: flex-start; justify-content: center; gap: 8px; }
@@ -54,9 +54,6 @@ html[data-theme='3d'] .hud { justify-content: space-between; font-weight: 800; f
 html[data-theme='3d'] .hud strong { display: block; color: #2b1f5c; font-size: 1.05rem; }
 html[data-theme='3d'] .hud-label { display: block; letter-spacing: .06em; }
 html[data-theme='3d'] .hud-label i { display: none; }
-html[data-theme='3d'] .controls .ctrl-icon { width: 1.35rem; height: 1.35rem; display: block; margin: auto; fill: currentColor; }
-html[data-theme='3d'] .controls { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-html[data-theme='3d'] .controls button { min-height: 52px; border: 2px solid var(--ink); border-radius: 14px; background: linear-gradient(#50adff, #0878ef); color: #fff; text-shadow: 0 1px 0 rgba(58,31,143,.7); box-shadow: inset 0 2px rgba(255,255,255,.45), 0 3px 0 var(--ink); font-size: 1.45rem; font-weight: 900; touch-action: none; }
 html[data-theme='3d'] .overlay { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; border-radius: 18px; background: rgba(255,255,255,.78); color: #2b1f5c; backdrop-filter: blur(4px); padding: 20px; }
 html[data-theme='3d'] .overlay[hidden] { display: none; }
 html[data-theme='3d'] .overlay h2 { margin: 0 0 .4rem; font-size: 1.8rem; }
@@ -70,15 +67,12 @@ html[data-theme='3d'] .topbar { grid-column: 1 / -1; }
 html[data-theme='3d'] .board-row { --bw: min(380px, calc((var(--game-height, 100dvh) - 190px) / 2)); }
 html[data-theme='3d'] .boards { grid-column: 1; grid-row: 2; }
 html[data-theme='3d'] .hud { grid-column: 2; grid-row: 2; display: grid; gap: 16px; align-content: start; justify-content: start; padding-top: 8px; }
-html[data-theme='3d'] .controls { grid-column: 1; grid-row: 3; }
  
 }
 html[data-theme='3d'] .chain-pop { position: absolute; left: 50%; top: 38%; transform: translate(-50%, 0); pointer-events: none; z-index: 3; opacity: 0; white-space: nowrap; font: 900 clamp(18px, calc(var(--bw) * 0.1), 40px) system-ui, sans-serif; color: #fff8b5; -webkit-text-stroke: 1px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink), 0 0 14px #fff; }
 html[data-theme='3d'] .chain-pop.show { animation: chain-pop-rise-3d .6s ease-out; }
 @keyframes chain-pop-rise-3d { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.7); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.15); } 60% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -30px) scale(1); } }
 html[data-theme='3d'] button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-html[data-theme='3d'] .controls button:nth-child(2), html[data-theme='3d'] .controls button:nth-child(3) { background: linear-gradient(#c987ff, #a23ee5); }
-html[data-theme='3d'] .controls button:last-child { background: linear-gradient(#ff87b9, var(--pink)); }
 html[data-theme='3d'] .overlay { box-shadow: inset 0 0 0 2px rgba(255,255,255,.7); }
 @media (prefers-reduced-motion: reduce) {
 html[data-theme='3d'] body::before, html[data-theme='3d'] body::after, html[data-theme='3d'] #app::before, html[data-theme='3d'] #app::after { animation: none; will-change: auto; }
@@ -101,13 +95,11 @@ html[data-theme='3d'] .garbage-badge[hidden] { display: none; }
 html[data-theme='3d'] .game-shell[data-mode="battle"] { --pbw: min(300px, calc((var(--game-height, 100dvh) - 232px) / 3.1), calc((100vw - 32px) / 1.35)); --cbw: calc(var(--pbw) * .55); }
 html[data-theme='3d'] .game-shell[data-mode="battle"] .side-player .board-row { --bw: var(--pbw); }
 html[data-theme='3d'] .game-shell[data-mode="battle"] .side-cpu .board-row { --bw: var(--cbw); }
-html[data-theme='3d'] .game-shell[data-mode="battle"] .controls button { min-height: 48px; }
 @media (min-width: 720px) {
 html[data-theme='3d'] .game-shell[data-mode="battle"] { width: min(980px, 100%); grid-template-columns: 1fr; --pbw: min(360px, calc((var(--game-height, 100dvh) - 190px) / 2), calc((100vw - 80px) / 2.35)); --cbw: calc(var(--pbw) * .8); }
 html[data-theme='3d'] .game-shell[data-mode="battle"] .boards { flex-direction: row; justify-content: center; align-items: flex-start; gap: 28px; }
 html[data-theme='3d'] .game-shell[data-mode="battle"] .side-player { order: 1; }
 html[data-theme='3d'] .game-shell[data-mode="battle"] .side-cpu { order: 2; }
-html[data-theme='3d'] .game-shell[data-mode="battle"] .controls { grid-column: 1; grid-row: 3; justify-self: center; width: min(520px, 100%); }
 
 
 }
@@ -143,7 +135,7 @@ html[data-theme='jewel'] .game-shell {
   --pbw: min(300px, calc((var(--game-height, 100dvh) - 180px) / 2), calc(100vw - 148px));
   width: fit-content; max-width: 100%;
   min-height: calc(var(--game-height, 100dvh) - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
-  display: grid; grid-template-rows: auto 1fr auto; gap: 10px;
+  display: grid; grid-template-rows: auto 1fr; gap: 10px;
 }
 html[data-theme='jewel'] .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 html[data-theme='jewel'] .actions { display: flex; align-items: center; gap: 8px; }
@@ -197,24 +189,21 @@ html[data-theme='jewel'] .side-score { font: 400 var(--fs-value) / 1.2 var(--fon
 html[data-theme='jewel'] .garbage-badge { justify-self: stretch; padding: 3px 4px; text-align: center; background: #9c2410; color: #fff0a0; font: 400 var(--fs-zh) / 1.2 var(--font-zh); border: 2px solid var(--yellow); white-space: nowrap; }
 html[data-theme='jewel'] .garbage-badge[hidden] { display: none; }
 /* ---- buttons: dark pixel bevel, gold-brown edge, press = shift down ---- */
-html[data-theme='jewel'] .topbar button, html[data-theme='jewel'] .controls button, html[data-theme='jewel'] .overlay button {
+html[data-theme='jewel'] .topbar button, html[data-theme='jewel'] .overlay button {
   position: relative; border: 2px solid transparent; border-radius: 0; color: var(--yellow); font-family: var(--font-pixel); line-height: 1.3;
   background: linear-gradient(#2c150b, #170a05) padding-box, linear-gradient(#f0c878, #8a5a2a) border-box;
   clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
   box-shadow: inset 0 2px 0 rgba(255, 216, 130, .22), inset 0 -4px 0 rgba(0, 0, 0, .6);
   text-shadow: 2px 2px 0 #000;
 }
-html[data-theme='jewel'] .topbar button:hover, html[data-theme='jewel'] .controls button:hover, html[data-theme='jewel'] .overlay button:hover { filter: brightness(1.25); }
-html[data-theme='jewel'] .topbar button:active, html[data-theme='jewel'] .controls button:active, html[data-theme='jewel'] .overlay button:active { transform: translateY(2px); box-shadow: inset 0 3px 0 rgba(0, 0, 0, .6); filter: brightness(.9); }
+html[data-theme='jewel'] .topbar button:hover, html[data-theme='jewel'] .overlay button:hover { filter: brightness(1.25); }
+html[data-theme='jewel'] .topbar button:active, html[data-theme='jewel'] .overlay button:active { transform: translateY(2px); box-shadow: inset 0 3px 0 rgba(0, 0, 0, .6); filter: brightness(.9); }
 html[data-theme='jewel'] .topbar button { padding: .55rem .55rem; font-size: 9px; white-space: nowrap; }
 @media (min-width: 381px) {
 html[data-theme='jewel'] .topbar button { padding: .65rem .8rem; font-size: 10px; }
  
 }
 html[data-theme='jewel'] button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; clip-path: none; }
-html[data-theme='jewel'] .controls { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-html[data-theme='jewel'] .controls button { min-height: 64px; display: grid; place-items: center; touch-action: none; }
-html[data-theme='jewel'] .controls .ctrl-icon { width: 1.35rem; height: 1.35rem; display: block; fill: currentColor; filter: drop-shadow(2px 2px 0 #000); }
 /* ---- overlays ---- */
 html[data-theme='jewel'] .overlay { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; text-align: center; padding: 16px; background: rgba(0, 0, 0, .88); color: #f1d9a0; font-family: var(--font-zh); box-shadow: inset 0 0 0 2px var(--gold); }
 html[data-theme='jewel'] .overlay[hidden] { display: none; }
@@ -246,7 +235,6 @@ html[data-theme='jewel'] .game-shell[data-mode="battle"] .side .play-area { grid
 html[data-theme='jewel'] .game-shell[data-mode="battle"] .side .next-col { grid-column: 2; grid-row: 1; justify-self: center; }
 html[data-theme='jewel'] .game-shell[data-mode="battle"] .side-head { display: grid; grid-column: 2; grid-row: 2; }
 html[data-theme='jewel'] .game-shell[data-mode="battle"] .hud { display: none; }
-html[data-theme='jewel'] .game-shell[data-mode="battle"] .controls button { min-height: 56px; }
 /* ---- desktop ---- */
 @media (min-width: 720px) {
 html[data-theme='jewel'] .game { place-items: center; }
@@ -255,8 +243,6 @@ html[data-theme='jewel'] .boards { padding: 18px; column-gap: 22px; row-gap: 14p
 html[data-theme='jewel'] .hud { gap: 14px; margin-top: 8px; }
 html[data-theme='jewel'] .hud > div, html[data-theme='jewel'] .side-head { padding: 10px 14px; gap: 8px; }
 html[data-theme='jewel'] .hud-label i { position: static; width: auto; height: auto; clip-path: none; overflow: visible; }
-html[data-theme='jewel'] .controls { justify-self: center; width: min(520px, 100%); }
-html[data-theme='jewel'] .controls button { min-height: 52px; }
 html[data-theme='jewel'] .topbar button { font-size: 13px; padding: .7rem 1rem; }
 html[data-theme='jewel'] .overlay .choices button { font-size: 14px; }
 /* Battle: player board | centre column (both NEXT slots, both panels) | CPU board. */
@@ -270,7 +256,6 @@ html[data-theme='jewel'] .game-shell[data-mode="battle"] .side-player .next-col 
 html[data-theme='jewel'] .game-shell[data-mode="battle"] .side-cpu .next-col { grid-column: 2; grid-row: 1; justify-self: end; }
 html[data-theme='jewel'] .game-shell[data-mode="battle"] .side-player .side-head { grid-column: 2; grid-row: 2; }
 html[data-theme='jewel'] .game-shell[data-mode="battle"] .side-cpu .side-head { grid-column: 2; grid-row: 3; }
-html[data-theme='jewel'] .game-shell[data-mode="battle"] .controls button { min-height: 52px; }
 
 
 }
@@ -350,8 +335,7 @@ html[data-theme] .gamepad button.pressed { transform: translateY(4px); filter: b
     place-items: start center;
   }
   html[data-theme='3d'] .with-pad .game-shell { width: 100%; gap: 6px; }
-  html[data-theme='3d'] .with-pad .topbar h1,
-  html[data-theme='3d'] .with-pad .controls { display: none; }
+  html[data-theme='3d'] .with-pad .topbar h1 { display: none; }
   html[data-theme='3d'] .with-pad .topbar { justify-content: flex-end; }
   html[data-theme='3d'] .with-pad .topbar button { padding: .3rem .7rem; }
   /* HUD: a single row above the board (it is the last child of .boards in the DOM). */
@@ -361,7 +345,7 @@ html[data-theme] .gamepad button.pressed { transform: translateY(4px); filter: b
   html[data-theme='3d'] .with-pad .game-shell[data-mode="endless"] .board-row {
     --bw: min(calc((100vw - 28px) / 1.4), calc((var(--game-height) - 92px - env(safe-area-inset-top)) / 2));
   }
-  /* Battle: same pad space, the freed controls row goes to the boards. */
+  /* Battle keeps the same pad space. */
   html[data-theme='3d'] .with-pad .game-shell[data-mode="battle"] {
     --pbw: min(300px, calc((var(--game-height) - 120px - env(safe-area-inset-top)) / 3.1), calc((100vw - 32px) / 1.4));
   }
