@@ -23,6 +23,10 @@ npm run build
 
 `npm run build` 會產出 `dist/`（已列入 .gitignore）。除錯可用網址參數 `?seed=<n>` 固定方塊序列。
 
+## 本機驗證
+
+執行 `npm run verify` 會先跑單元測試（`npm test`），全部通過後再執行建置（`npm run build`）。
+
 ## 外觀主題
 
 預設是 3D 外觀（three.js，玩家畫面；CPU 與 WebGL 不可用時用 2D blob 備援）。
