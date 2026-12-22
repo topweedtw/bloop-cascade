@@ -100,3 +100,77 @@ export function bindInput(canvas: HTMLCanvasElement, actions: InputActions, allo
     window.removeEventListener('blur', blur);
   };
 }
+
+// Each control owns its pointer so a second thumb can rotate while moving.
+export function bindGamepad(pad: HTMLElement, actions: InputActions, enabled: () => boolean): () => void {
+  const stick = pad.querySelector<HTMLElement>('.stick')!;
+  const knob = stick.querySelector<HTMLElement>('.knob')!;
+  const pointers = new Map<HTMLElement, number>();
+  type Direction = 'left' | 'right' | 'softDrop';
+  let direction: Direction | undefined;
+  let timer: number | undefined;
+  let repeating = false;
+
+  function steer(next?: Direction, repeat = false): void {
+    if (next === direction && repeat === repeating) return;
+    window.clearTimeout(timer);
+    if (next && next !== direction) actions[next]();
+    direction = next;
+    repeating = repeat;
+    if (!next || !repeat) return;
+    const tick = (): void => {
+      actions[next]();
+      timer = window.setTimeout(tick, next === 'softDrop' ? 45 : 65);
+    };
+    timer = window.setTimeout(tick, next === 'softDrop' ? 45 : 170);
+  }
+
+  function drag(event: PointerEvent): void {
+    if (pointers.get(stick) !== event.pointerId) return;
+    const rect = stick.getBoundingClientRect();
+    const radius = rect.width * .28;
+    const x = event.clientX - rect.left - rect.width / 2;
+    const y = event.clientY - rect.top - rect.height / 2;
+    const scale = radius / Math.max(radius, Math.hypot(x, y));
+    knob.style.transform = `translate(${x * scale}px, ${y * scale}px)`;
+    const depth = Math.max(Math.abs(x), Math.abs(y)) / radius;
+    if (depth < .32) return steer();
+    if (Math.abs(y) > Math.abs(x)) {
+      if (y < 0) return steer();
+      return steer('softDrop', true);
+    }
+    steer(x < 0 ? 'left' : 'right', depth >= .8);
+  }
+
+  function release(control: HTMLElement): void {
+    pointers.delete(control);
+    control.classList.remove('pressed');
+    if (control === stick) {
+      steer();
+      knob.style.transform = '';
+    }
+  }
+
+  stick.addEventListener('pointermove', drag);
+  for (const control of pad.querySelectorAll<HTMLElement>('.stick, button')) {
+    control.addEventListener('pointerdown', event => {
+      if (!enabled() || event.button !== 0 || pointers.has(control)) return;
+      event.preventDefault();
+      control.setPointerCapture(event.pointerId);
+      pointers.set(control, event.pointerId);
+      control.classList.add('pressed');
+      if (control === stick) drag(event);
+      else if (control.dataset.pad === 'rotate') actions.rotateCW();
+      else actions.hardDrop();
+    });
+    const end = (event: PointerEvent): void => {
+      if (pointers.get(control) === event.pointerId) release(control);
+    };
+    control.addEventListener('pointerup', end);
+    control.addEventListener('pointercancel', end);
+    control.addEventListener('lostpointercapture', end);
+  }
+  const reset = (): void => pointers.forEach((_, control) => release(control));
+  window.addEventListener('blur', reset);
+  return reset;
+}

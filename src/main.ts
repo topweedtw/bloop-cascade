@@ -4,7 +4,7 @@ import {
   createBattle, hardDrop, isGrounded, lockTick, moveLeft, moveRight, rotateCCW, rotateCW, setSide, softDrop, stepBattleResolve, tick,
   type BattleState, type GameState, type Side,
 } from './core';
-import { bindInput } from './ui/input';
+import { bindGamepad, bindInput } from './ui/input';
 import { BlobCanvasRenderer, CanvasRenderer, replaceCanvas } from './ui/renderer';
 import { POP_DURATION_MS, type BoardRenderer, type PopAnimation } from './ui/renderer-types';
 import { ThreeRenderer, isWebGLAvailable } from './ui/three-renderer';
@@ -44,8 +44,9 @@ const sideMarkup = (side: Side, name: string, boardId: string, nextId: string): 
         </div>
       </section>`;
 
+const touchEnabled = new URLSearchParams(location.search).get('touch') === '1';
 app.innerHTML = `
-  <section class="game">
+  <section class="game${touchEnabled ? ' with-pad' : ''}">
     <div class="game-shell" data-mode="endless">
       <header class="topbar"><h1>Bloop Cascade <span lang="zh-Hant">啵啵連鎖</span></h1><div class="actions"><button id="pause" type="button">暫停</button><button id="restart" type="button">重新開始</button></div></header>
       <div class="boards">${sideMarkup('cpu', '電腦', 'cpu-board', 'cpu-next-panel')}${sideMarkup('player', '玩家', 'board', 'next-panel')}
@@ -60,6 +61,12 @@ app.innerHTML = `
       </div>
       <nav class="controls" aria-label="遊戲操作"><button type="button" data-action="left" aria-label="向左">${CONTROL_ICONS.left}</button><button type="button" data-action="ccw" aria-label="逆時針旋轉">${CONTROL_ICONS.ccw}</button><button type="button" data-action="cw" aria-label="順時針旋轉">${CONTROL_ICONS.cw}</button><button type="button" data-action="right" aria-label="向右">${CONTROL_ICONS.right}</button><button type="button" data-action="soft" aria-label="加速落下">${CONTROL_ICONS.soft}</button><button type="button" data-action="drop" aria-label="直接落下">${CONTROL_ICONS.drop}</button></nav>
     </div>
+    ${touchEnabled ? `
+      <nav class="gamepad" aria-label="遊戲操作">
+        <div class="stick" role="img" aria-label="向左 向右 加速落下"><span class="knob"></span></div>
+        <button type="button" data-pad="rotate" aria-label="順時針旋轉">${CONTROL_ICONS.cw}旋轉</button>
+        <button type="button" data-pad="drop" aria-label="直接落下">${CONTROL_ICONS.drop}直落</button>
+      </nav>` : ''}
   </section>`;
 
 function requireElement<T extends HTMLElement>(selector: string): T {
@@ -222,6 +229,7 @@ function updateHud(force = false): void {
 }
 
 function showGameOver(): void {
+  resetPad?.();
   gameOverShown = true;
   resultHeading.textContent = resultTitle(mode, battle.winner);
   finalScore.textContent = resultScores(mode, battle.player.score, battle.cpu.score);
@@ -248,6 +256,7 @@ function syncLayout(): void {
 }
 
 function newMatch(): void {
+  resetPad?.();
   battle = createBattle({ seed: newSeed() });
   for (const view of Object.values(views)) { view.animation = null; view.lockElapsed = 0; }
   cpuDriver = newCpuDriver();
@@ -270,6 +279,7 @@ function startMatch(chosen: Mode): void {
 }
 
 function goToMenu(): void {
+  resetPad?.();
   mode = 'endless';
   started = false;
   paused = false;
@@ -282,6 +292,7 @@ function goToMenu(): void {
 }
 
 function togglePause(): void {
+  resetPad?.();
   if (!started || isOver()) return;
   paused = !paused;
   setHidden(pauseOverlay, !paused);
@@ -305,7 +316,9 @@ const actions = {
   cellSize: () => board.getBoundingClientRect().width / views.player.renderer.cellUnits,
 };
 // Input is bound to the player's canvas and the on-screen buttons only; the CPU is watch-only.
-const touchEnabled = new URLSearchParams(location.search).get('touch') === '1';
+const resetPad = touchEnabled
+  ? bindGamepad(requireElement('.gamepad'), actions, () => started && !paused && !isOver())
+  : undefined;
 bindInput(board, actions, () => touchEnabled && mode === 'battle');
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
