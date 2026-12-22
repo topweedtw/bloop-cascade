@@ -321,7 +321,7 @@ html[data-theme] .game.with-pad {
 .pressed .knob { transition: none; }
 html[data-theme] .gamepad button {
   --cap: #8940cf;
-  width: clamp(64px, 19vw, 88px);
+  width: clamp(54px, 16vw, 88px);
   aspect-ratio: 1;
   display: grid;
   place-content: center;
@@ -334,3 +334,45 @@ html[data-theme] .gamepad button {
 html[data-theme] .gamepad button:last-child { --cap: #d52a61; margin-bottom: 20px; }
 .gamepad .ctrl-icon { width: 24px; height: 24px; fill: currentColor; }
 html[data-theme] .gamepad button.pressed { transform: translateY(4px); filter: brightness(1.25); box-shadow: inset 0 4px 6px #0006; }
+
+/* Phone portrait layout (tall narrow viewport, default 3D theme, touch pad on): one-line HUD on top, board as large as the
+   width/height allow, translucent stick (left) and rotate/drop (right) overlaid at the bottom with
+   thumb margins, all inside the safe area. Layout only; no input or gameplay parameters change. */
+@media (orientation: portrait) and (max-aspect-ratio: 3/5) {
+  html[data-theme='3d'] .game.with-pad, html[data-theme='3d'] .gamepad {
+    --pad-bottom: max(26px, calc(env(safe-area-inset-bottom) + 14px));
+  }
+  html[data-theme='3d'] .game.with-pad {
+    --game-height: calc(100dvh - var(--pad-size) - var(--pad-bottom));
+    height: 100dvh;
+    overflow: hidden;
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+    place-items: start center;
+  }
+  html[data-theme='3d'] .with-pad .game-shell { width: 100%; gap: 6px; }
+  html[data-theme='3d'] .with-pad .topbar h1,
+  html[data-theme='3d'] .with-pad .controls { display: none; }
+  html[data-theme='3d'] .with-pad .topbar { justify-content: flex-end; }
+  html[data-theme='3d'] .with-pad .topbar button { padding: .3rem .7rem; }
+  /* HUD: a single row above the board (it is the last child of .boards in the DOM). */
+  html[data-theme='3d'] .with-pad .game-shell[data-mode="endless"] .hud { order: -1; width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; padding: 0 4px; }
+  html[data-theme='3d'] .with-pad .hud strong { font-size: .95rem; }
+  /* Endless board: height = what is left between the HUD row and the pad; width capped so board + NEXT fit. */
+  html[data-theme='3d'] .with-pad .game-shell[data-mode="endless"] .board-row {
+    --bw: min(calc((100vw - 28px) / 1.4), calc((var(--game-height) - 92px - env(safe-area-inset-top)) / 2));
+  }
+  /* Battle: same pad space, the freed controls row goes to the boards. */
+  html[data-theme='3d'] .with-pad .game-shell[data-mode="battle"] {
+    --pbw: min(300px, calc((var(--game-height) - 120px - env(safe-area-inset-top)) / 3.1), calc((100vw - 32px) / 1.4));
+  }
+  html[data-theme='3d'] .gamepad {
+    left: max(22px, calc(env(safe-area-inset-left) + 14px));
+    right: max(22px, calc(env(safe-area-inset-right) + 14px));
+    bottom: var(--pad-bottom);
+    transform: none;
+    width: auto;
+    opacity: .6;
+  }
+  html[data-theme='3d'] .gamepad .stick,
+  html[data-theme='3d'] .gamepad button { box-shadow: inset 0 -4px 0 #0003, 0 2px 0 #241735; }
+}
