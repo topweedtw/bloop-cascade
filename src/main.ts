@@ -62,7 +62,7 @@ app.innerHTML = `
   </section>
   ${touchEnabled ? `
       <nav class="gamepad" aria-label="遊戲操作">
-        <div class="stick" role="img" aria-label="左右移動，上推直落，下推加速落下"><span class="knob"></span></div>
+        <div class="stick" role="img" aria-label="向左 向右 向\u4e0a直落 向下加速落下"><span class="knob"></span></div>
         <button type="button" data-pad="rotate" aria-label="順時針旋轉">${CONTROL_ICONS.cw}順轉</button>
         <button type="button" data-pad="rotate-ccw" aria-label="逆時針旋轉">${CONTROL_ICONS.ccw}逆轉</button>
       </nav>` : ''}`;
