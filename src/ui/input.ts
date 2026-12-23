@@ -106,7 +106,7 @@ export function bindGamepad(pad: HTMLElement, actions: InputActions, enabled: ()
   const stick = pad.querySelector<HTMLElement>('.stick')!;
   const knob = stick.querySelector<HTMLElement>('.knob')!;
   const pointers = new Map<HTMLElement, number>();
-  type Direction = 'left' | 'right' | 'softDrop';
+  type Direction = 'left' | 'right' | 'softDrop' | 'hardDrop';
   let direction: Direction | undefined;
   let timer: number | undefined;
   let repeating = false;
@@ -136,7 +136,7 @@ export function bindGamepad(pad: HTMLElement, actions: InputActions, enabled: ()
     const depth = Math.max(Math.abs(x), Math.abs(y)) / radius;
     if (depth < .32) return steer();
     if (Math.abs(y) > Math.abs(x)) {
-      if (y < 0) return steer();
+      if (y < 0) return steer('hardDrop');
       return steer('softDrop', true);
     }
     steer(x < 0 ? 'left' : 'right', depth >= .8);
@@ -161,7 +161,7 @@ export function bindGamepad(pad: HTMLElement, actions: InputActions, enabled: ()
       control.classList.add('pressed');
       if (control === stick) drag(event);
       else if (control.dataset.pad === 'rotate') actions.rotateCW();
-      else actions.hardDrop();
+      else if (control.dataset.pad === 'rotate-ccw') actions.rotateCCW();
     });
     const end = (event: PointerEvent): void => {
       if (pointers.get(control) === event.pointerId) release(control);

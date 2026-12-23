@@ -26,9 +26,10 @@ const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('Application root is missing.');
 
 const controlIcon = (body: string): string => `<svg class="ctrl-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${body}</svg>`;
+const rotationArrow = '<path fill="none" stroke="currentColor" stroke-width="2.2" d="M11.5 11.5A4.5 4.5 0 1 1 8 4"/><path d="M12.5 4L8 1.2V6.8Z"/>';
 const CONTROL_ICONS = {
-  cw: controlIcon('<path fill="none" stroke="currentColor" stroke-width="2.2" d="M11.5 11.5A4.5 4.5 0 1 1 8 4"/><path d="M12.5 4L8 1.2V6.8Z"/>'),
-  drop: controlIcon('<path d="M8 11.5L3 6.5H6V2H10V6.5H13ZM2 12.5H14V14.5H2Z"/>'),
+  cw: controlIcon(rotationArrow),
+  ccw: controlIcon(`<g transform="translate(16 0) scale(-1 1)">${rotationArrow}</g>`),
 } as const;
 
 const sideMarkup = (side: Side, name: string, boardId: string, nextId: string): string => `
@@ -61,9 +62,9 @@ app.innerHTML = `
   </section>
   ${touchEnabled ? `
       <nav class="gamepad" aria-label="遊戲操作">
-        <div class="stick" role="img" aria-label="向左 向右 加速落下"><span class="knob"></span></div>
+        <div class="stick" role="img" aria-label="左右移動，上推直落，下推加速落下"><span class="knob"></span></div>
         <button type="button" data-pad="rotate" aria-label="順時針旋轉">${CONTROL_ICONS.cw}順轉</button>
-        <button type="button" data-pad="drop" aria-label="直接落下">${CONTROL_ICONS.drop}直落</button>
+        <button type="button" data-pad="rotate-ccw" aria-label="逆時針旋轉">${CONTROL_ICONS.ccw}逆轉</button>
       </nav>` : ''}`;
 
 function requireElement<T extends HTMLElement>(selector: string): T {

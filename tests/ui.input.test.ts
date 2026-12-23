@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bindInput, type InputActions } from '../src/ui/input';
+import { bindGamepad, bindInput, type InputActions } from '../src/ui/input';
 
 type Listener = (event: unknown) => void;
 
@@ -68,6 +68,40 @@ function pointerEvent(pointerId: number, clientX: number, clientY: number) {
 }
 
 describe('bindInput', () => {
+  it('hard drops once per upward push and supports both rotations while steering', () => {
+    const { actions, calls } = makeActions();
+    const control = (pad: string) => Object.assign(new FakeCanvas(), {
+      dataset: { pad },
+      classList: { add: vi.fn(), remove: vi.fn() },
+    });
+    const stick = Object.assign(control(''), {
+      querySelector: () => ({ style: {} }),
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    });
+    const cw = control('rotate');
+    const ccw = control('rotate-ccw');
+    const pad = { querySelector: () => stick, querySelectorAll: () => [stick, cw, ccw] };
+    const reset = bindGamepad(pad as unknown as HTMLElement, actions, () => true);
+    const press = (id: number) => ({ ...pointerEvent(id, 50, 50), button: 0, preventDefault: vi.fn() });
+    stick.dispatch('pointerdown', press(1));
+    const move = (x: number, y: number) => stick.dispatch('pointermove', pointerEvent(1, x, y));
+    move(20, 50);
+    move(50, 20);
+    move(50, 10);
+    vi.advanceTimersByTime(500);
+    expect(calls).toEqual(['left', 'hardDrop']);
+    move(50, 50);
+    move(50, 20);
+    move(80, 50);
+    cw.dispatch('pointerdown', press(2));
+    ccw.dispatch('pointerdown', press(3));
+    move(50, 80);
+    vi.advanceTimersByTime(45);
+    reset();
+    vi.advanceTimersByTime(500);
+    expect(calls.slice(2)).toEqual(['hardDrop', 'right', 'rotateCW', 'rotateCCW', 'softDrop', 'softDrop']);
+  });
+
   const originalWindow = globalThis.window;
   let win: FakeTarget & {
     setTimeout: typeof setTimeout;
