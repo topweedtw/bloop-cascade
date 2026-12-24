@@ -20,7 +20,7 @@
  *   battle       battle mode after 12 placements and ~19s of fake time (mid-match, garbage on the board).
  *   pop-default  first clear in endless, mid-animation, prefers-reduced-motion: no-preference.
  *   pop-reduced  same, with prefers-reduced-motion: reduce.
- * capture also measures layout (metrics.json) and fails on horizontal scroll, controls
+ * capture also measures layout (metrics.json) and fails on horizontal scroll, the touch pad
  * outside the viewport, or buttons shorter than 44px.
  *
  * Determinism (the app code is untouched):
@@ -111,12 +111,14 @@ async function freePort() {
 
 const step = (page, ms) => page.evaluate((m) => window.__visual.step(m), ms);
 const click = (page, sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+// Steering uses keyboard events on window: same actions as the joystick and the cw/ccw pad
+// buttons, which need real pointer capture and cannot be driven by synthetic events.
+const KEYS = { left: 'ArrowLeft', right: 'ArrowRight', drop: 'ArrowUp', cw: 'x', ccw: 'z' };
 const press = (page, action) =>
-  page.evaluate((a) => {
-    const el = document.querySelector(`[data-action="${a}"]`);
-    if (!el) throw new Error(`missing control [data-action="${a}"]`);
-    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-  }, action).then(() => step(page, 16));
+  page.evaluate((key) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }));
+  }, KEYS[action]).then(() => step(page, 16));
 const isGameOver = (page) => page.evaluate(() => !document.querySelector('#gameover-overlay').hidden);
 
 async function steer(page, i) {
@@ -174,8 +176,10 @@ const SCENE_RUNNERS = {
 };
 
 const measureLayout = () => {
-  const c = document.querySelector('.controls').getBoundingClientRect();
-  const heights = [...document.querySelectorAll('.controls button')].map((b) => b.getBoundingClientRect().height);
+  // Touch pad (joystick + cw/ccw buttons); only rendered on touch devices.
+  const pad = document.querySelector('.gamepad');
+  const c = pad ? pad.getBoundingClientRect() : { top: 0, bottom: 0 };
+  const heights = pad ? [...pad.querySelectorAll('button')].map((b) => b.getBoundingClientRect().height) : [];
   const b = [...document.querySelectorAll('#board')]
     .map((el) => el.getBoundingClientRect())
     .find((r) => r.width > 0 && r.height > 0) ?? { top: 0, bottom: 0 };
@@ -183,6 +187,7 @@ const measureLayout = () => {
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
     innerHeight: window.innerHeight,
+    hasPad: !!pad,
     controlsTop: c.top,
     controlsBottom: c.bottom,
     controlsMinButtonHeight: heights.length ? Math.min(...heights) : 0,
@@ -194,6 +199,7 @@ const measureLayout = () => {
 function layoutProblems(m) {
   const p = [];
   if (m.scrollWidth > m.innerWidth) p.push(`horizontal scroll (scrollWidth ${m.scrollWidth} > innerWidth ${m.innerWidth})`);
+  if (!m.hasPad) return p;
   if (m.controlsBottom > m.innerHeight + 0.5) p.push(`controls bottom ${m.controlsBottom} below viewport height ${m.innerHeight}`);
   if (m.controlsTop < 0) p.push(`controls top ${m.controlsTop} above viewport`);
   if (m.controlsMinButtonHeight < 44) p.push(`smallest control button is ${m.controlsMinButtonHeight}px (< 44px)`);
