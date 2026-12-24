@@ -21,7 +21,7 @@ name: Line Previews
 # deploy must never look like a successful one.
 on:
   push:
-    branches: [main, line/2d, line/3d]
+    branches: [main]
 
 permissions:
   contents: read
